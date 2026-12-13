@@ -353,8 +353,8 @@ namespace Realms.Tests
             {
                 return propertyName switch
                 {
-                    "Id" => _id,
-                    "Parent" => _parent,
+                    "Id" => (Realms.RealmValue)_id,
+                    "Parent" => (Realms.RealmValue)_parent,
                     "Children" => throw new NotSupportedException("Using backlinks is only possible for managed(persisted) objects."),
                     _ => throw new MissingMemberException($"The object does not have a gettable Realm property with name {propertyName}"),
                 };

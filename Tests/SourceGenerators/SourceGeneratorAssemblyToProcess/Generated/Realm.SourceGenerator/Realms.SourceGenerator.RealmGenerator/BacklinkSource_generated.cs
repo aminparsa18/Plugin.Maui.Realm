@@ -377,7 +377,7 @@ namespace SourceGeneratorPlayground
             {
                 return propertyName switch
                 {
-                    "Link" => _link,
+                    "Link" => (Realms.RealmValue)_link,
                     _ => throw new MissingMemberException($"The object does not have a gettable Realm property with name {propertyName}"),
                 };
             }

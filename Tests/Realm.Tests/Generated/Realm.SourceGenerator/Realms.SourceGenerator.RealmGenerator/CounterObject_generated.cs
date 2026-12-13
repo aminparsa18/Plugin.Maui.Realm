@@ -535,15 +535,15 @@ namespace Realms.Tests
             {
                 return propertyName switch
                 {
-                    "_id" => _id,
-                    "ByteProperty" => _byteProperty,
-                    "Int16Property" => _int16Property,
-                    "Int32Property" => _int32Property,
-                    "Int64Property" => _int64Property,
-                    "NullableByteProperty" => _nullableByteProperty,
-                    "NullableInt16Property" => _nullableInt16Property,
-                    "NullableInt32Property" => _nullableInt32Property,
-                    "NullableInt64Property" => _nullableInt64Property,
+                    "_id" => (Realms.RealmValue)_id,
+                    "ByteProperty" => (Realms.RealmValue)_byteProperty,
+                    "Int16Property" => (Realms.RealmValue)_int16Property,
+                    "Int32Property" => (Realms.RealmValue)_int32Property,
+                    "Int64Property" => (Realms.RealmValue)_int64Property,
+                    "NullableByteProperty" => (Realms.RealmValue)_nullableByteProperty,
+                    "NullableInt16Property" => (Realms.RealmValue)_nullableInt16Property,
+                    "NullableInt32Property" => (Realms.RealmValue)_nullableInt32Property,
+                    "NullableInt64Property" => (Realms.RealmValue)_nullableInt64Property,
                     _ => throw new MissingMemberException($"The object does not have a gettable Realm property with name {propertyName}"),
                 };
             }

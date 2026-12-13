@@ -495,14 +495,14 @@ namespace SourceGeneratorAssemblyToProcess
             {
                 return propertyName switch
                 {
-                    "Id" => _id,
-                    "FullTextProp" => _fullTextProp,
-                    "NullableFullTextProp" => _nullableFullTextProp,
-                    "IntProp" => _intProp,
-                    "GuidProp" => _guidProp,
-                    "GeneralGuidProp" => _generalGuidProp,
-                    "RealmValueProp" => _realmValueProp,
-                    "GeneralRealmValueProp" => _generalRealmValueProp,
+                    "Id" => (Realms.RealmValue)_id,
+                    "FullTextProp" => (Realms.RealmValue)_fullTextProp,
+                    "NullableFullTextProp" => (Realms.RealmValue)_nullableFullTextProp,
+                    "IntProp" => (Realms.RealmValue)_intProp,
+                    "GuidProp" => (Realms.RealmValue)_guidProp,
+                    "GeneralGuidProp" => (Realms.RealmValue)_generalGuidProp,
+                    "RealmValueProp" => (Realms.RealmValue)_realmValueProp,
+                    "GeneralRealmValueProp" => (Realms.RealmValue)_generalRealmValueProp,
                     _ => throw new MissingMemberException($"The object does not have a gettable Realm property with name {propertyName}"),
                 };
             }

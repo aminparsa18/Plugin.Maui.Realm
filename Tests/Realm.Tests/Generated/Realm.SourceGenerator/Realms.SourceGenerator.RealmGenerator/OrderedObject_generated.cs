@@ -327,8 +327,8 @@ namespace Realms.Tests.Database
             {
                 return propertyName switch
                 {
-                    "Order" => _order,
-                    "IsPartOfResults" => _isPartOfResults,
+                    "Order" => (Realms.RealmValue)_order,
+                    "IsPartOfResults" => (Realms.RealmValue)_isPartOfResults,
                     _ => throw new MissingMemberException($"The object does not have a gettable Realm property with name {propertyName}"),
                 };
             }

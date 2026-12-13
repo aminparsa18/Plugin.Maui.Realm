@@ -33,6 +33,7 @@ internal static class RealmModuleInitializer
             typeof(global::Realms.Tests.Database.Cities),
             typeof(global::Realms.Tests.Database.CollectionParent),
             typeof(global::Realms.Tests.Database.CompletionReport),
+            typeof(global::Realms.Tests.Database.CreationValuesObject),
             typeof(global::Realms.Tests.Database.DeepObject1),
             typeof(global::Realms.Tests.Database.DeepObject2),
             typeof(global::Realms.Tests.Database.DeepObject3),

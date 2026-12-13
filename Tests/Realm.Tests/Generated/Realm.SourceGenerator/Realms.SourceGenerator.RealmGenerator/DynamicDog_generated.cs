@@ -380,9 +380,9 @@ namespace Realms.Tests.Database
             {
                 return propertyName switch
                 {
-                    "Name" => _name,
-                    "Color" => _color,
-                    "Vaccinated" => _vaccinated,
+                    "Name" => (Realms.RealmValue)_name,
+                    "Color" => (Realms.RealmValue)_color,
+                    "Vaccinated" => (Realms.RealmValue)_vaccinated,
                     "Owners" => throw new NotSupportedException("Using backlinks is only possible for managed(persisted) objects."),
                     _ => throw new MissingMemberException($"The object does not have a gettable Realm property with name {propertyName}"),
                 };

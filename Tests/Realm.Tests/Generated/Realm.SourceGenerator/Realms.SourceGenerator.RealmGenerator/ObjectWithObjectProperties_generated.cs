@@ -326,8 +326,8 @@ namespace Realms.Tests
             {
                 return propertyName switch
                 {
-                    "StandaloneObject" => _standaloneObject,
-                    "EmbeddedObject" => _embeddedObject,
+                    "StandaloneObject" => (Realms.RealmValue)_standaloneObject,
+                    "EmbeddedObject" => (Realms.RealmValue)_embeddedObject,
                     _ => throw new MissingMemberException($"The object does not have a gettable Realm property with name {propertyName}"),
                 };
             }

@@ -412,8 +412,8 @@ namespace Realms.Tests.Database
             {
                 return propertyName switch
                 {
-                    "IntValue" => _intValue,
-                    "Name" => _name,
+                    "IntValue" => (Realms.RealmValue)_intValue,
+                    "Name" => (Realms.RealmValue)_name,
                     _ => throw new MissingMemberException($"The object does not have a gettable Realm property with name {propertyName}"),
                 };
             }

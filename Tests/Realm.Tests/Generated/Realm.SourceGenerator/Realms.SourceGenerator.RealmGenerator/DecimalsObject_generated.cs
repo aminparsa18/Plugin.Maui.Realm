@@ -298,7 +298,7 @@ namespace Realms.Tests
             {
                 return propertyName switch
                 {
-                    "DecimalValue" => _decimalValue,
+                    "DecimalValue" => (Realms.RealmValue)_decimalValue,
                     _ => throw new MissingMemberException($"The object does not have a gettable Realm property with name {propertyName}"),
                 };
             }

@@ -331,8 +331,8 @@ namespace Realms.Tests.Database
             {
                 return propertyName switch
                 {
-                    "StringValue" => _stringValue,
-                    "RecursiveObject" => _recursiveObject,
+                    "StringValue" => (Realms.RealmValue)_stringValue,
+                    "RecursiveObject" => (Realms.RealmValue)_recursiveObject,
                     _ => throw new MissingMemberException($"The object does not have a gettable Realm property with name {propertyName}"),
                 };
             }

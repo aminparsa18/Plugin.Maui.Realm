@@ -6,6 +6,10 @@ All notable changes to Plugin.Maui.Realm are documented in this file. The format
 
 ## [Unreleased]
 
+### Fixed
+- The source generator's by-name `GetValue` of an unmanaged object returned an `int` property as a `float` when all of the
+  model's properties were numeric (the switch expression took the arms' common type). Each value now keeps its type.
+
 ### Changed
 - Faster `Add`, `Find`, `All<T>` and LINQ queries: the model's mapped class and property names are cached instead of being
   read with reflection on every call. On an iPhone 14 Plus, adding 10,000 objects in one transaction went from 90 to 60 ms

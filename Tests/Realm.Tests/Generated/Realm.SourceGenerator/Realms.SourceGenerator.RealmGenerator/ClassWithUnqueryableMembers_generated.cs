@@ -413,9 +413,9 @@ namespace Realms.Tests
             {
                 return propertyName switch
                 {
-                    "RealPropertyToSatisfyWeaver" => _realPropertyToSatisfyWeaver,
-                    "RealmObjectProperty" => _realmObjectProperty,
-                    "FirstName" => _firstName,
+                    "RealPropertyToSatisfyWeaver" => (Realms.RealmValue)_realPropertyToSatisfyWeaver,
+                    "RealmObjectProperty" => (Realms.RealmValue)_realmObjectProperty,
+                    "FirstName" => (Realms.RealmValue)_firstName,
                     "BacklinkProperty" => throw new NotSupportedException("Using backlinks is only possible for managed(persisted) objects."),
                     _ => throw new MissingMemberException($"The object does not have a gettable Realm property with name {propertyName}"),
                 };

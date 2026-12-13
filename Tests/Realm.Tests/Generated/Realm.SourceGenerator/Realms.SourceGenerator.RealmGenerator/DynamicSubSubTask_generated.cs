@@ -349,7 +349,7 @@ namespace Realms.Tests.Database
             {
                 return propertyName switch
                 {
-                    "Summary" => _summary,
+                    "Summary" => (Realms.RealmValue)_summary,
                     "ParentSubTask" => throw new NotSupportedException("Using backlinks is only possible for managed(persisted) objects."),
                     "ParentTask" => throw new NotSupportedException("Using backlinks is only possible for managed(persisted) objects."),
                     _ => throw new MissingMemberException($"The object does not have a gettable Realm property with name {propertyName}"),

@@ -379,9 +379,9 @@ namespace Realms.Tests
             {
                 return propertyName switch
                 {
-                    "_id" => _id,
-                    "Int" => _int,
-                    "GuidProperty" => _guidProperty,
+                    "_id" => (Realms.RealmValue)_id,
+                    "Int" => (Realms.RealmValue)_int,
+                    "GuidProperty" => (Realms.RealmValue)_guidProperty,
                     "ContainingCollections" => throw new NotSupportedException("Using backlinks is only possible for managed(persisted) objects."),
                     _ => throw new MissingMemberException($"The object does not have a gettable Realm property with name {propertyName}"),
                 };

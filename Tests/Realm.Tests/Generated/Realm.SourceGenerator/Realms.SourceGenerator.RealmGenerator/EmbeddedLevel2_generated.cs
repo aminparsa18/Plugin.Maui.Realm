@@ -359,8 +359,8 @@ namespace Realms.Tests
             {
                 return propertyName switch
                 {
-                    "String" => _string,
-                    "Child" => _child,
+                    "String" => (Realms.RealmValue)_string,
+                    "Child" => (Realms.RealmValue)_child,
                     _ => throw new MissingMemberException($"The object does not have a gettable Realm property with name {propertyName}"),
                 };
             }

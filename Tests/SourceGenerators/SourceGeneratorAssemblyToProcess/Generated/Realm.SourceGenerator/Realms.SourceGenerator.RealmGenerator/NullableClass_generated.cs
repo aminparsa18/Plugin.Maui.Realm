@@ -766,16 +766,16 @@ namespace SourceGeneratorAssemblyToProcess
             {
                 return propertyName switch
                 {
-                    "NonNullableInt" => _nonNullableInt,
-                    "NullableInt" => _nullableInt,
-                    "NonNullableString" => _nonNullableString,
-                    "NullableString" => _nullableString,
-                    "NonNullableData" => _nonNullableData,
-                    "NullableData" => _nullableData,
-                    "NonNullableRealmInt" => _nonNullableRealmInt,
-                    "NullableRealmInt" => _nullableRealmInt,
-                    "NullableObject" => _nullableObject,
-                    "NonNullableRealmValue" => _nonNullableRealmValue,
+                    "NonNullableInt" => (Realms.RealmValue)_nonNullableInt,
+                    "NullableInt" => (Realms.RealmValue)_nullableInt,
+                    "NonNullableString" => (Realms.RealmValue)_nonNullableString,
+                    "NullableString" => (Realms.RealmValue)_nullableString,
+                    "NonNullableData" => (Realms.RealmValue)_nonNullableData,
+                    "NullableData" => (Realms.RealmValue)_nullableData,
+                    "NonNullableRealmInt" => (Realms.RealmValue)_nonNullableRealmInt,
+                    "NullableRealmInt" => (Realms.RealmValue)_nullableRealmInt,
+                    "NullableObject" => (Realms.RealmValue)_nullableObject,
+                    "NonNullableRealmValue" => (Realms.RealmValue)_nonNullableRealmValue,
                     "Backlink" => throw new NotSupportedException("Using backlinks is only possible for managed(persisted) objects."),
                     _ => throw new MissingMemberException($"The object does not have a gettable Realm property with name {propertyName}"),
                 };

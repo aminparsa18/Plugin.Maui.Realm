@@ -494,10 +494,10 @@ namespace Realms.Tests
             {
                 return propertyName switch
                 {
-                    "_id" => _id,
-                    "StringValue" => _stringValue,
-                    "NormalLink" => _normalLink,
-                    "__mappedLink" => _mappedLink,
+                    "_id" => (Realms.RealmValue)_id,
+                    "StringValue" => (Realms.RealmValue)_stringValue,
+                    "NormalLink" => (Realms.RealmValue)_normalLink,
+                    "__mappedLink" => (Realms.RealmValue)_mappedLink,
                     "NormalBacklink" => throw new NotSupportedException("Using backlinks is only possible for managed(persisted) objects."),
                     "__mappedBacklink" => throw new NotSupportedException("Using backlinks is only possible for managed(persisted) objects."),
                     _ => throw new MissingMemberException($"The object does not have a gettable Realm property with name {propertyName}"),

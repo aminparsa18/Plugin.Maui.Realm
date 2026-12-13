@@ -707,13 +707,13 @@ namespace Realms.Tests.Database
             {
                 return propertyName switch
                 {
-                    "StringProperty" => _stringProperty,
-                    "IntProperty" => _intProperty,
-                    "LinkSameType" => _linkSameType,
-                    "LinkDifferentType" => _linkDifferentType,
-                    "LinkAnotherType" => _linkAnotherType,
+                    "StringProperty" => (Realms.RealmValue)_stringProperty,
+                    "IntProperty" => (Realms.RealmValue)_intProperty,
+                    "LinkSameType" => (Realms.RealmValue)_linkSameType,
+                    "LinkDifferentType" => (Realms.RealmValue)_linkDifferentType,
+                    "LinkAnotherType" => (Realms.RealmValue)_linkAnotherType,
                     "Backlink" => throw new NotSupportedException("Using backlinks is only possible for managed(persisted) objects."),
-                    "EmbeddedObject" => _embeddedObject,
+                    "EmbeddedObject" => (Realms.RealmValue)_embeddedObject,
                     _ => throw new MissingMemberException($"The object does not have a gettable Realm property with name {propertyName}"),
                 };
             }

@@ -408,9 +408,9 @@ namespace Realms.Tests
             {
                 return propertyName switch
                 {
-                    "_id" => _primaryKey,
-                    "AllTypesObject" => _allTypesObject,
-                    "RecursiveObject" => _recursiveObject,
+                    "_id" => (Realms.RealmValue)_primaryKey,
+                    "AllTypesObject" => (Realms.RealmValue)_allTypesObject,
+                    "RecursiveObject" => (Realms.RealmValue)_recursiveObject,
                     _ => throw new MissingMemberException($"The object does not have a gettable Realm property with name {propertyName}"),
                 };
             }

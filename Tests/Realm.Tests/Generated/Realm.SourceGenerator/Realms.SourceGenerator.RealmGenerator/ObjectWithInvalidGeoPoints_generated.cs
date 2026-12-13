@@ -355,9 +355,9 @@ namespace Realms.Tests.Database
                 {
                     return propertyName switch
                     {
-                        "CoordinatesEmbedded" => _coordinatesEmbedded,
-                        "TypeEmbedded" => _typeEmbedded,
-                        "TopLevelGeoPoint" => _topLevelGeoPoint,
+                        "CoordinatesEmbedded" => (Realms.RealmValue)_coordinatesEmbedded,
+                        "TypeEmbedded" => (Realms.RealmValue)_typeEmbedded,
+                        "TopLevelGeoPoint" => (Realms.RealmValue)_topLevelGeoPoint,
                         _ => throw new MissingMemberException($"The object does not have a gettable Realm property with name {propertyName}"),
                     };
                 }

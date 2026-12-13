@@ -683,8 +683,9 @@ private class {_helperClassName} : Realms.Weaving.IRealmObjectHelper
                 propertiesString.AppendLine(propertyString);
                 propertiesString.AppendLine();
 
-                // GetValue
-                getValueLines.AppendLine(@$"""{stringName}"" => {backingFieldName},");
+                // GetValue. The cast keeps each arm's own type: without it, a switch whose arms are all numeric (say int and
+                // float?) gets the arms' best common type, and an int property would come back as a float RealmValue.
+                getValueLines.AppendLine(@$"""{stringName}"" => (Realms.RealmValue){backingFieldName},");
 
                 // SetValue/SetValueUnique
                 setValueLines.AppendLine($@"case ""{stringName}"":");

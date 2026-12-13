@@ -352,9 +352,9 @@ namespace Realms.Tests.Database
             {
                 return propertyName switch
                 {
-                    "BeforeBacklinks" => _beforeBacklinks,
+                    "BeforeBacklinks" => (Realms.RealmValue)_beforeBacklinks,
                     "Links" => throw new NotSupportedException("Using backlinks is only possible for managed(persisted) objects."),
-                    "AfterBacklinks" => _afterBacklinks,
+                    "AfterBacklinks" => (Realms.RealmValue)_afterBacklinks,
                     _ => throw new MissingMemberException($"The object does not have a gettable Realm property with name {propertyName}"),
                 };
             }

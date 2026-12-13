@@ -506,14 +506,14 @@ namespace Realms.Tests.Database
             {
                 return propertyName switch
                 {
-                    "Id" => _id,
-                    "StringFts" => _stringFts,
-                    "StringGeneral" => _stringGeneral,
-                    "StringDefault" => _stringDefault,
-                    "StringNone" => _stringNone,
-                    "IntGeneral" => _intGeneral,
-                    "IntDefault" => _intDefault,
-                    "IntNone" => _intNone,
+                    "Id" => (Realms.RealmValue)_id,
+                    "StringFts" => (Realms.RealmValue)_stringFts,
+                    "StringGeneral" => (Realms.RealmValue)_stringGeneral,
+                    "StringDefault" => (Realms.RealmValue)_stringDefault,
+                    "StringNone" => (Realms.RealmValue)_stringNone,
+                    "IntGeneral" => (Realms.RealmValue)_intGeneral,
+                    "IntDefault" => (Realms.RealmValue)_intDefault,
+                    "IntNone" => (Realms.RealmValue)_intNone,
                     _ => throw new MissingMemberException($"The object does not have a gettable Realm property with name {propertyName}"),
                 };
             }

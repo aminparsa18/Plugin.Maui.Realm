@@ -534,8 +534,8 @@ namespace SourceGeneratorAssemblyToProcess
             {
                 return propertyName switch
                 {
-                    "NullableObject" => _nullableObject,
-                    "NonNullableObject" => _nonNullableObject,
+                    "NullableObject" => (Realms.RealmValue)_nullableObject,
+                    "NonNullableObject" => (Realms.RealmValue)_nonNullableObject,
                     "BacklinkNullableObject" => throw new NotSupportedException("Using backlinks is only possible for managed(persisted) objects."),
                     "BacklinkNonNullableObject" => throw new NotSupportedException("Using backlinks is only possible for managed(persisted) objects."),
                     _ => throw new MissingMemberException($"The object does not have a gettable Realm property with name {propertyName}"),

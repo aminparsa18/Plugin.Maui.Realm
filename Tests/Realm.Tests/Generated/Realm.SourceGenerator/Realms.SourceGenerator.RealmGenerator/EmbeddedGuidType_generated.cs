@@ -628,10 +628,10 @@ namespace Realms.Tests.Database
             {
                 return propertyName switch
                 {
-                    "RegularProperty" => _regularProperty,
-                    "OptionalProperty" => _optionalProperty,
-                    "LinkProperty" => _linkProperty,
-                    "MixedProperty" => _mixedProperty,
+                    "RegularProperty" => (Realms.RealmValue)_regularProperty,
+                    "OptionalProperty" => (Realms.RealmValue)_optionalProperty,
+                    "LinkProperty" => (Realms.RealmValue)_linkProperty,
+                    "MixedProperty" => (Realms.RealmValue)_mixedProperty,
                     _ => throw new MissingMemberException($"The object does not have a gettable Realm property with name {propertyName}"),
                 };
             }

@@ -649,18 +649,18 @@ namespace Realms.Tests.Database
             {
                 return propertyName switch
                 {
-                    "FirstName" => _firstName,
-                    "LastName" => _lastName,
-                    "Score" => _score,
-                    "Latitude" => _latitude,
-                    "Longitude" => _longitude,
-                    "Salary" => _salary,
-                    "IsAmbivalent" => _isAmbivalent,
-                    "Birthday" => _birthday,
-                    "PublicCertificateBytes" => _publicCertificateBytes,
-                    "OptionalAddress" => _optionalAddress,
-                    "Email" => _email_,
-                    "IsInteresting" => _isInteresting,
+                    "FirstName" => (Realms.RealmValue)_firstName,
+                    "LastName" => (Realms.RealmValue)_lastName,
+                    "Score" => (Realms.RealmValue)_score,
+                    "Latitude" => (Realms.RealmValue)_latitude,
+                    "Longitude" => (Realms.RealmValue)_longitude,
+                    "Salary" => (Realms.RealmValue)_salary,
+                    "IsAmbivalent" => (Realms.RealmValue)_isAmbivalent,
+                    "Birthday" => (Realms.RealmValue)_birthday,
+                    "PublicCertificateBytes" => (Realms.RealmValue)_publicCertificateBytes,
+                    "OptionalAddress" => (Realms.RealmValue)_optionalAddress,
+                    "Email" => (Realms.RealmValue)_email_,
+                    "IsInteresting" => (Realms.RealmValue)_isInteresting,
                     _ => throw new MissingMemberException($"The object does not have a gettable Realm property with name {propertyName}"),
                 };
             }

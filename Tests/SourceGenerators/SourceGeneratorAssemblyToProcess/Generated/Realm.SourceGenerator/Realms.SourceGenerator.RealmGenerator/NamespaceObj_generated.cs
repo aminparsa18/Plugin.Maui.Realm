@@ -326,8 +326,8 @@ namespace SourceGeneratorAssemblyToProcess
             {
                 return propertyName switch
                 {
-                    "Id" => _id,
-                    "OtherNamespaceObj" => _otherNamespaceObj,
+                    "Id" => (Realms.RealmValue)_id,
+                    "OtherNamespaceObj" => (Realms.RealmValue)_otherNamespaceObj,
                     _ => throw new MissingMemberException($"The object does not have a gettable Realm property with name {propertyName}"),
                 };
             }

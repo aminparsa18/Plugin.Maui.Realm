@@ -357,8 +357,8 @@ namespace Realms.Tests.Database
             {
                 return propertyName switch
                 {
-                    "IntProp" => _intProp,
-                    "FloatProp" => _floatProp,
+                    "IntProp" => (Realms.RealmValue)_intProp,
+                    "FloatProp" => (Realms.RealmValue)_floatProp,
                     _ => throw new MissingMemberException($"The object does not have a gettable Realm property with name {propertyName}"),
                 };
             }

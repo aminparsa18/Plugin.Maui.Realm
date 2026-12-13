@@ -400,8 +400,8 @@ namespace Realms.Tests
             {
                 return propertyName switch
                 {
-                    "_id" => _id,
-                    "Name" => _name,
+                    "_id" => (Realms.RealmValue)_id,
+                    "Name" => (Realms.RealmValue)_name,
                     "Owners" => throw new NotSupportedException("Using backlinks is only possible for managed(persisted) objects."),
                     "SharedWith" => throw new NotSupportedException("Using backlinks is only possible for managed(persisted) objects."),
                     "CategorizedBy" => throw new NotSupportedException("Using backlinks is only possible for managed(persisted) objects."),

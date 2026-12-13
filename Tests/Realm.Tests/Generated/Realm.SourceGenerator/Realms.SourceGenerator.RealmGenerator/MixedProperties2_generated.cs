@@ -382,8 +382,8 @@ namespace Realms.Tests.Database
             {
                 return propertyName switch
                 {
-                    "Age" => _age,
-                    "Name" => _name,
+                    "Age" => (Realms.RealmValue)_age,
+                    "Name" => (Realms.RealmValue)_name,
                     _ => throw new MissingMemberException($"The object does not have a gettable Realm property with name {propertyName}"),
                 };
             }
