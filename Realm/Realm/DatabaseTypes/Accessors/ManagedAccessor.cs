@@ -38,7 +38,9 @@ namespace Realms;
 public abstract class ManagedAccessor
     : IRealmAccessor, IThreadConfined, INotifiable<NotifiableObjectHandleBase.CollectionChangeSet>
 {
-    private readonly Lazy<int> _hashCode;
+    // Computed on first use. A per-object Lazy<int> and its closure were two extra allocations for every materialized object.
+    private int _hashCode;
+    private bool _hasHashCode;
 
     private NotificationTokenHandle? _notificationToken;
 
@@ -85,7 +87,6 @@ public abstract class ManagedAccessor
     protected ManagedAccessor()
 #pragma warning restore CS8618
     {
-        _hashCode = new(() => ObjectHandle!.GetObjHash());
     }
 
     [MemberNotNull(nameof(Realm), nameof(ObjectHandle), nameof(Metadata))]
@@ -98,13 +99,9 @@ public abstract class ManagedAccessor
         Metadata = metadata;
     }
 
-    /// <summary>
-    /// Finalizes an instance of the <see cref="ManagedAccessor"/> class.
-    /// </summary>
-    ~ManagedAccessor()
-    {
-        UnsubscribeFromNotifications();
-    }
+    // No finalizer: it only disposed _notificationToken, which is a SafeHandle and releases itself the same way (through
+    // RealmHandle.ReleaseHandle) when it is collected. A finalizer here made every materialized object finalizable, which
+    // is slower to allocate and keeps it alive for an extra GC.
 
     /// <inheritdoc/>
     public RealmValue GetValue(string propertyName)
@@ -326,7 +323,13 @@ public abstract class ManagedAccessor
     /// <inheritdoc/>
     public override int GetHashCode()
     {
-        return _hashCode.Value;
+        if (!_hasHashCode)
+        {
+            _hashCode = ObjectHandle.GetObjHash();
+            _hasHashCode = true;
+        }
+
+        return _hashCode;
     }
 
     /// <inheritdoc/>

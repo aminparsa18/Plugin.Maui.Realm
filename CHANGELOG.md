@@ -10,6 +10,8 @@ All notable changes to Plugin.Maui.Realm are documented in this file. The format
 - Faster `Add`, `Find`, `All<T>` and LINQ queries: the model's mapped class and property names are cached instead of being
   read with reflection on every call. On an iPhone 14 Plus, adding 10,000 objects in one transaction went from 90 to 60 ms
   and `Find` from 5.1 to 3.0 µs.
+- Fewer allocations per object read from or added to a Realm: the per-object finalizer and the lazily computed hash code
+  (`Lazy<int>` plus a closure) are gone. Loading 10,000 objects with `ToList` went from 15.2 to 11.2 ms.
 
 ## [0.1.0] - 2026-12-12
 
