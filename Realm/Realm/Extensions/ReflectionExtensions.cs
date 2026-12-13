@@ -17,6 +17,7 @@
 ////////////////////////////////////////////////////////////////////////////
 
 using System;
+using System.Collections.Concurrent;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Reflection;
@@ -44,8 +45,21 @@ internal static class ReflectionExtensions
         where T : Attribute
         => member.CustomAttributes.Any(a => a.AttributeType == typeof(T));
 
+    // Add, Find, All and the LINQ translator ask for the same few model types and properties over and over, and reading the
+    // attribute each time is a metadata search plus an allocation. The members come from the runtime's own reflection caches,
+    // so the set of keys is bounded by the model.
+    private static readonly ConcurrentDictionary<MemberInfo, string> _mappedNames = new();
+
     [return: NotNullIfNotNull("member")]
-    public static string? GetMappedOrOriginalName(this MemberInfo? member) => member?.GetCustomAttribute<MapToAttribute>()?.Mapping ?? member?.Name;
+    public static string? GetMappedOrOriginalName(this MemberInfo? member)
+    {
+        if (member == null)
+        {
+            return null;
+        }
+
+        return _mappedNames.GetOrAdd(member, static m => m.GetCustomAttribute<MapToAttribute>()?.Mapping ?? m.Name);
+    }
 
     public static bool IsEmbeddedObject(this Type type) => typeof(IEmbeddedObject).IsAssignableFrom(type);
 
