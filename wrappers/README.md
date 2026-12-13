@@ -17,6 +17,7 @@ Patches applied on top of `v20.1.2`:
 | Replace OpenSSL with a vendored, minimal Mbed TLS (AES only) for encryption on Android and Linux | OpenSSL was about 3.3 MB of the 7.9 MB library, and the prebuilt copy was frozen with no security updates. See below. |
 | Add `FieldValues::reserve` | Creating an object with all its values in one call (`shared_realm_create_object_with_values`) grew the vector once per value. |
 | Size a new big blob for its value (`ArrayBlob::create(size_t)`) | Each string over 63 bytes was created at 128 bytes and reallocated to 256 right away: two allocations, a copy and a free per string. The stored bytes are the same. |
+| Append a backlink to a single-leaf list directly (`ArrayBacklink::add`) | Every new link built and freed a heap-allocated `BPlusTree<int64_t>` accessor to insert one value; on the host that was about 70% of the backlink cost. Lists with fewer than `REALM_MAX_BPNODE_SIZE` entries in one leaf now take an `Array` on the stack and do the same insert. Other shapes keep the B+tree path. |
 
 ### Native library size (Android)
 

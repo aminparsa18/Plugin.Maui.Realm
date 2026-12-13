@@ -29,6 +29,10 @@ All notable changes to Plugin.Maui.Realm are documented in this file. The format
 - Strings longer than 63 bytes are stored with one allocation instead of two plus a copy (Realm Core created each one at
   128 bytes and grew it straight away). Adding 10,000 objects with a 120-character string each went from 54.4 to 53.0 ms
   on an iPhone 14 Plus (median of 12 alternating runs). The file format is unchanged.
+- Setting a link to an object whose backlink list fits in one B+tree leaf (fewer than 1,000 backlinks) appends to the leaf
+  directly instead of building a heap-allocated B+tree accessor for every link. Adding 10,000 objects that link to 10
+  categories is about 1 ms (2%) faster on an iPhone 14 Plus (24 alternating runs, normalized by SQLite's time in the same
+  runs). The bytes written are the same.
 
 ## [0.1.0] - 2026-12-12
 
