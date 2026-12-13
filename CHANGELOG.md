@@ -18,6 +18,8 @@ All notable changes to Plugin.Maui.Realm are documented in this file. The format
   integer sums still throw `OverflowException` when the total does not fit.
 - The native library has a new export (`results_get_aggregate`), so the official Realm 20.1.0 native library can no longer
   be used in place of this package's.
+- Adding an object with a primary key looks the key up once instead of twice, and reading or writing a property no
+  longer copies the property's schema entry in the native wrapper. Adding 10,000 objects went from 60 to 47 ms.
 
 ## [0.1.0] - 2026-12-12
 

@@ -91,7 +91,7 @@ extern "C" {
         handle_errors(ex, [&]() {
             verify_can_get(object);
 
-            auto prop = get_property(object, property_ndx);
+            const auto& prop = get_property(object, property_ndx);
             if ((prop.type & ~PropertyType::Flags) == PropertyType::Object) {
                 const Obj link_obj = object.get_obj().get_linked_object(prop.column_key);
                 if (link_obj) {
@@ -142,7 +142,7 @@ extern "C" {
         handle_errors(ex, [&]() {
             verify_can_set(object);
 
-            auto prop = get_property(object, property_ndx);
+            const auto& prop = get_property(object, property_ndx);
 
             if (value.is_null() && !is_nullable(prop.type)) {
                 auto& schema = object.get_object_schema();
@@ -179,7 +179,7 @@ extern "C" {
         return handle_errors(ex, [&]()-> void* {
             verify_can_set(object);
 
-            auto prop = get_property(object, property_ndx);
+            const auto& prop = get_property(object, property_ndx);
 
             switch (type)
             {

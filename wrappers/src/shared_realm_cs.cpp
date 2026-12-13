@@ -529,12 +529,12 @@ REALM_EXPORT Object* shared_realm_create_object_unique(const SharedRealm& realm,
         }
 
         auto val = from_capi(primitive);
-        auto obj_key = table->find_first(primary_key_property.column_key, val);
 
-        Obj obj;
-        if (!obj_key) {
+        // One primary key lookup: this returns the existing object, if there is one, instead of creating it.
+        bool did_create = false;
+        Obj obj = table->create_object_with_primary_key(val, &did_create);
+        if (did_create) {
             is_new = true;
-            obj = table->create_object_with_primary_key(val);
         }
         else if (!try_update) {
             std::ostringstream string_builder;
@@ -544,7 +544,6 @@ REALM_EXPORT Object* shared_realm_create_object_unique(const SharedRealm& realm,
                 string_builder.str());
         }
         else {
-            obj = table->get_object(obj_key);
             is_new = false;
         }
 
