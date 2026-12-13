@@ -514,7 +514,7 @@
 <figcaption>The managed layer talks to the C++ object-store classes through the wrapper, not through core's own <code>realm.h</code> C API (that lives in <code>object-store/c_api</code> and serves other bindings).</figcaption>
 </figure>
 
-<div class="callout warn"><b class="t">Constraint from CLAUDE.md</b>The 175 DllImports are unchanged from upstream 20.1.0, which keeps the official <code>librealm-wrappers.so</code> binary-compatible as a fallback. Any new P/Invoke ends that fallback. Core-internal patches (like the Mbed TLS swap) do not.</div>
+<div class="callout warn"><b class="t">Constraint from CLAUDE.md</b>The interop surface is upstream 20.1.0's plus two exports added by this fork: <code>results_get_aggregate</code> (native Sum, Min, Max and Average) and <code>shared_realm_create_object_with_values</code> (Realm.Add creates an object with its values in one call). The official <code>librealm-wrappers</code> is therefore no longer a drop-in fallback. Keep further additions small and only where the managed side cannot do the job. Core-internal patches (like the Mbed TLS swap) do not change the interop surface.</div>
 
 <h2 id="platform"><span class="n">11</span>Encryption and platform code</h2>
 <ul>

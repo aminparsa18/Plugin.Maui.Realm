@@ -37,5 +37,5 @@ The files are in the OS cache, so this is a cold process, not a cold disk.
 - **Micro benchmarks used the short job**, so they are rougher than the comparison data. Their method names still contain the raw text `%ObjectCount%`, which was fixed in the source after this run.
 - **AOT with an interpreted BenchmarkDotNet stack.** Realm, SQLite and the benchmark classes are AOT-compiled; only BenchmarkDotNet and its dependencies are interpreted.
 - **SQLite's encrypted mode is not compared**, because it needs SQLCipher, a different native library.
-- **Realm's Sum/Average/Min/Max are managed single-pass**, so they read every matching row. SQLite aggregates inside the engine. This is a real gap, not a measurement artefact.
+- **Realm's Sum/Average/Min/Max were managed single-pass** in this build, so they read every matching row. SQLite aggregates inside the engine. This was a real gap, not a measurement artefact. It was fixed after this run (commit `c2d6cf51`, aggregates computed by Realm Core); on the same phone `Where + Sum` over 10,000 rows went from 14.5 ms to 0.37 ms.
 - **Warm open** (the `OpenComparison` class) reopens in a process that already loaded the library. The cold-start table is the first-use number.
