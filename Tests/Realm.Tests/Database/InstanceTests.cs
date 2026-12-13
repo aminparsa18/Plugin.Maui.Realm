@@ -1389,11 +1389,15 @@ public class InstanceTests : RealmTest
         var config = new RealmConfiguration(Guid.NewGuid().ToString());
         var realm = GetRealm(config);
 
-        Task.Run(() =>
-        {
-            var ex = Assert.Throws<RealmException>(() => _ = realm.IsInTransaction)!;
-            Assert.Contains("incorrect thread", ex.Message, StringComparison.Ordinal);
-        }).Wait();
+        // A dedicated thread, not Task.Run(...).Wait(): Wait() may run a task that has not started yet inline on the
+        // waiting thread, which is the Realm's own thread, and then nothing throws.
+        Exception? caught = null;
+        var thread = new System.Threading.Thread(() => caught = Record.Exception(() => _ = realm.IsInTransaction));
+        thread.Start();
+        thread.Join();
+
+        var ex = Assert.IsType<RealmException>(caught);
+        Assert.Contains("incorrect thread", ex.Message, StringComparison.Ordinal);
     }
 
     private const int DummyDataSize = 200;
