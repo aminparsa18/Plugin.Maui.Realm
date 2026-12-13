@@ -12,6 +12,12 @@ All notable changes to Plugin.Maui.Realm are documented in this file. The format
   and `Find` from 5.1 to 3.0 µs.
 - Fewer allocations per object read from or added to a Realm: the per-object finalizer and the lazily computed hash code
   (`Lazy<int>` plus a closure) are gone. Loading 10,000 objects with `ToList` went from 15.2 to 11.2 ms.
+- LINQ `Sum`, `Min`, `Max` and `Average` over a property of the queried type are computed by Realm Core instead of
+  reading every matching object: 30 to 200 times faster on 10,000 rows, with almost no allocations. A path through links
+  is still aggregated object by object. `NaN` values of `float` and `double` properties are now skipped, as Core does;
+  integer sums still throw `OverflowException` when the total does not fit.
+- The native library has a new export (`results_get_aggregate`), so the official Realm 20.1.0 native library can no longer
+  be used in place of this package's.
 
 ## [0.1.0] - 2026-12-12
 

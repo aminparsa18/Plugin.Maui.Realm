@@ -243,18 +243,37 @@ internal class RealmResultsVisitor : ExpressionVisitor
 
         names.Reverse();
 
-        var values = new List<RealmValue>();
-        if (!_matchesNothing)
+        object? value;
+        if (names.Count == 1 && member.Expression is ParameterExpression)
         {
-            using var results = MakeResultsForQuery();
-            var count = results.Count();
-            for (var i = 0; i < count; i++)
+            // A property of the queried type: core aggregates it without materializing the objects.
+            var hasValue = false;
+            var coreValue = RealmValue.Null;
+            if (!_matchesNothing)
             {
-                values.Add(ReadPath(results.GetValueAtIndex(i, _realm).AsIRealmObject(), names));
+                using var results = MakeResultsForQuery();
+                hasValue = results.TryGetAggregate(_metadata.GetPropertyIndex(names[0]), AggregateOperators.ToOperation(node.Method.Name), out coreValue);
             }
+
+            value = AggregateOperators.FromCore(node.Method.Name, member.Type, hasValue, coreValue);
+        }
+        else
+        {
+            // A path through links: read it object by object.
+            var values = new List<RealmValue>();
+            if (!_matchesNothing)
+            {
+                using var results = MakeResultsForQuery();
+                var count = results.Count();
+                for (var i = 0; i < count; i++)
+                {
+                    values.Add(ReadPath(results.GetValueAtIndex(i, _realm).AsIRealmObject(), names));
+                }
+            }
+
+            value = AggregateOperators.Compute(node.Method.Name, member.Type, values);
         }
 
-        var value = AggregateOperators.Compute(node.Method.Name, member.Type, values);
         var resultType = Nullable.GetUnderlyingType(node.Type) ?? node.Type;
         if (value != null && value.GetType() != resultType)
         {

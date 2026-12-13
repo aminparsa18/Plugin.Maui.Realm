@@ -16,6 +16,10 @@
 //
 ////////////////////////////////////////////////////////////////////////////
 
+#include <algorithm>
+#include <cmath>
+#include <limits>
+
 #include <realm/parser/query_parser.hpp>
 
 #include <realm.hpp>
@@ -32,6 +36,56 @@
 
 using namespace realm;
 using namespace realm::binding;
+
+namespace {
+
+// Whether adding up an integer column over the query's rows can leave the int64 range. Every value lies within
+// max(|min|, |max|), so the sum does too once multiplied by the number of rows. This costs a few column scans and
+// lets the common case use core's own (wrapping) sum.
+bool int_sum_may_overflow(const Query& query, ColKey col)
+{
+    const auto min = query.min(col);
+    if (!min || min->is_null())
+        return false; // no non-null values
+
+    const auto max = query.max(col);
+    auto magnitude = [](int64_t v) { return v == std::numeric_limits<int64_t>::min() ? std::numeric_limits<int64_t>::max() : std::abs(v); };
+    const int64_t bound = std::max(magnitude(min->get_int()), magnitude(max->get_int()));
+    int64_t total;
+    return __builtin_mul_overflow(bound, int64_t(query.count()), &total);
+}
+
+struct ExactIntSum {
+    int64_t sum = 0;
+    size_t count = 0;
+    bool overflow = false;
+};
+
+// Adds up an integer column over the rows of the results, stopping at the first overflow.
+ExactIntSum exact_int_sum(Results& results, ColKey col)
+{
+    ExactIntSum result;
+    TableView view = results.get_tableview();
+    for (size_t i = 0; i < view.size(); i++) {
+        if (!view.is_obj_valid(i))
+            continue;
+
+        const Mixed item = view.get_object(i).get_any(col);
+        if (item.is_null())
+            continue;
+
+        if (__builtin_add_overflow(result.sum, item.get_int(), &result.sum)) {
+            result.overflow = true;
+            break;
+        }
+
+        result.count++;
+    }
+
+    return result;
+}
+
+} // anonymous namespace
 
 extern "C" {
 
@@ -88,6 +142,65 @@ REALM_EXPORT size_t results_count(Results& results, NativeException::Marshallabl
         results.get_realm()->verify_thread();
 
         return results.size();
+    });
+}
+
+// Sum, Min, Max or Average of one property over the results, computed by core instead of reading every object from
+// managed code. op: 0 = Sum, 1 = Min, 2 = Max, 3 = Average. Returns 0 when there is no value (no non-null value for
+// Min, Max and Average), 1 when *value was set, and 2 when an integer Sum or Average overflows 64 bits. Core adds
+// integers with wrap-around (its average divides that sum too), while LINQ throws an OverflowException, which the
+// managed side does for code 2.
+REALM_EXPORT int32_t results_get_aggregate(Results& results, size_t property_ndx, int32_t op, realm_value_t* value, NativeException::Marshallable& ex)
+{
+    return handle_errors(ex, [&]() -> int32_t {
+        results.get_realm()->verify_thread();
+        if (op < 0 || op > 3)
+            throw std::invalid_argument("Unknown aggregate operation");
+
+        const ColKey col = results.get_object_schema().persisted_properties[property_ndx].column_key;
+        const bool int_sum_or_average = col.get_type() == col_type_Int && (op == 0 || op == 3);
+        const auto& ordering = results.get_descriptor_ordering();
+
+        // Without DISTINCT or LIMIT the order does not change which rows count, so core can aggregate while it runs
+        // the query, without building a TableView.
+        const bool use_query = !ordering.will_apply_distinct() && !ordering.will_apply_limit() && !ordering.will_apply_filter();
+        util::Optional<Query> query;
+        if (use_query)
+            query = results.get_query();
+
+        if (int_sum_or_average && (!use_query || int_sum_may_overflow(*query, col))) {
+            const auto exact = exact_int_sum(results, col);
+            if (exact.overflow)
+                return 2;
+
+            if (op == 3 && exact.count == 0)
+                return 0;
+
+            *value = to_capi(op == 0 ? Mixed(exact.sum) : Mixed(double(exact.sum) / double(exact.count)));
+            return 1;
+        }
+
+        util::Optional<Mixed> result;
+        switch (op) {
+            case 0:
+                result = use_query ? query->sum(col) : results.sum(col);
+                break;
+            case 1:
+                result = use_query ? query->min(col) : results.min(col);
+                break;
+            case 2:
+                result = use_query ? query->max(col) : results.max(col);
+                break;
+            case 3:
+                result = use_query ? query->avg(col) : results.average(col);
+                break;
+        }
+
+        if (!result || result->is_null())
+            return 0;
+
+        *value = to_capi(*result);
+        return 1;
     });
 }
 

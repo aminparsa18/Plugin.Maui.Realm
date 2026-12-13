@@ -33,6 +33,9 @@ internal class ResultsHandle : CollectionHandleBase
         [DllImport(InteropConfig.DLL_NAME, EntryPoint = "results_get_value", CallingConvention = CallingConvention.Cdecl)]
         public static extern void get_value(ResultsHandle results, IntPtr link_ndx, out PrimitiveValue value, out NativeException ex);
 
+        [DllImport(InteropConfig.DLL_NAME, EntryPoint = "results_get_aggregate", CallingConvention = CallingConvention.Cdecl)]
+        public static extern int get_aggregate(ResultsHandle results, IntPtr property_ndx, int op, out PrimitiveValue value, out NativeException ex);
+
         [DllImport(InteropConfig.DLL_NAME, EntryPoint = "results_count", CallingConvention = CallingConvention.Cdecl)]
         public static extern IntPtr count(ResultsHandle results, out NativeException ex);
 
@@ -118,6 +121,26 @@ internal class ResultsHandle : CollectionHandleBase
         NativeMethods.get_value(this, (IntPtr)index, out var result, out var ex);
         ex.ThrowIfNecessary();
         return new RealmValue(result, realm);
+    }
+
+    /// <summary>
+    /// Computes Sum, Min, Max or Average of a property in core.
+    /// </summary>
+    /// <returns><c>false</c> if there is no value: no matching row with a non-null value for Min, Max and Average.</returns>
+    /// <exception cref="OverflowException">An integer Sum does not fit in 64 bits.</exception>
+    public bool TryGetAggregate(IntPtr propertyIndex, AggregateOperation operation, out RealmValue value)
+    {
+        EnsureIsOpen();
+
+        var status = NativeMethods.get_aggregate(this, propertyIndex, (int)operation, out var result, out var ex);
+        ex.ThrowIfNecessary();
+        if (status == 2)
+        {
+            throw new OverflowException("Arithmetic operation resulted in an overflow.");
+        }
+
+        value = status == 1 ? new RealmValue(result) : RealmValue.Null;
+        return status == 1;
     }
 
     public override int Count()
@@ -210,4 +233,13 @@ internal class ResultsHandle : CollectionHandleBase
         => NativeMethods.get_filtered_results(this, query, query.IntPtrLength(), arguments, (IntPtr)arguments.Length, out ex);
 
     public override void Unbind() => NativeMethods.destroy(handle);
+}
+
+/// <summary>The aggregates <see cref="ResultsHandle.TryGetAggregate"/> computes. The values are shared with the native wrapper.</summary>
+internal enum AggregateOperation
+{
+    Sum = 0,
+    Min = 1,
+    Max = 2,
+    Average = 3,
 }

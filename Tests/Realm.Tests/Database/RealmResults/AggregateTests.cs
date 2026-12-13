@@ -157,6 +157,49 @@ public class AggregateTests : RealmInstanceTest
     }
 
     [Fact]
+    public void Sum_ThatDoesNotFit_Throws()
+    {
+        _realm.Write(() =>
+        {
+            _realm.Add(new AllTypesObject { RequiredStringProperty = string.Empty, Int32Property = int.MaxValue, Int64Property = long.MaxValue });
+            _realm.Add(new AllTypesObject { RequiredStringProperty = string.Empty, Int32Property = int.MaxValue, Int64Property = long.MaxValue });
+        });
+
+        // The int total fits in a long but not in an int; the long total does not fit at all.
+        Assert.Throws<OverflowException>(() => All.Sum(a => a.Int32Property));
+        Assert.Throws<OverflowException>(() => All.Sum(a => a.Int64Property));
+        Assert.Throws<OverflowException>(() => All.Average(a => a.Int64Property));
+        Assert.Equal(Rows.Select(r => r.I).Append(int.MaxValue).Append(int.MaxValue).Average(), All.Average(a => a.Int32Property));
+
+        // Take is a LIMIT, which core aggregates through a TableView instead of the query.
+        Assert.Throws<OverflowException>(() => All.OrderBy(a => a.Int32Property).Take(5).Sum(a => a.Int64Property));
+        Assert.Equal(Rows.Sum(r => r.L), All.OrderBy(a => a.Int64Property).Take(3).Sum(a => a.Int64Property));
+    }
+
+    [Fact]
+    public void Aggregates_AfterDistinctBy_UseTheDistinctRows()
+    {
+        _realm.Write(() => _realm.Add(new AllTypesObject { RequiredStringProperty = string.Empty, Int32Property = 3, Int64Property = 1000, DoubleProperty = 100 }));
+
+        // Rows has one row with Int32Property 3, the extra one is a duplicate key that DistinctBy drops.
+        var expected = Rows.OrderBy(r => r.L).Sum(r => r.D);
+        Assert.Equal(expected, All.OrderBy(a => a.Int64Property).DistinctBy(a => a.Int32Property).Sum(a => a.DoubleProperty));
+        Assert.Equal(Rows.Max(r => r.L), All.OrderBy(a => a.Int64Property).DistinctBy(a => a.Int32Property).Max(a => a.Int64Property));
+    }
+
+    [Fact]
+    public void Aggregates_SkipNaN()
+    {
+        // Core ignores NaN in float and double properties; LINQ to Objects would return NaN.
+        _realm.Write(() => _realm.Add(new AllTypesObject { RequiredStringProperty = string.Empty, DoubleProperty = double.NaN, SingleProperty = float.NaN }));
+
+        Assert.Equal(Rows.Sum(r => r.D), All.Sum(a => a.DoubleProperty));
+        Assert.Equal(Rows.Max(r => r.D), All.Max(a => a.DoubleProperty));
+        Assert.Equal(Rows.Min(r => r.F), All.Min(a => a.SingleProperty));
+        Assert.Equal(Rows.Average(r => r.D), All.Average(a => a.DoubleProperty));
+    }
+
+    [Fact]
     public void LongCount_ReturnsLong()
     {
         Assert.Equal(3L, All.LongCount());

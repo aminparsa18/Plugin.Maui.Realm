@@ -18,15 +18,18 @@
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 
 namespace Realms;
 
 /// <summary>
-/// Computes Sum, Min, Max and Average over a property of the matching objects. Realm Core's wrapper does not
-/// expose aggregates over a whole result set, so the values are read one by one (zero-copy) and aggregated with
-/// the matching LINQ to Objects operator, which keeps its exact semantics: nulls are ignored, an empty sequence sums
-/// to zero and throws for Min, Max and Average over a non-nullable type, and integer sums are checked for overflow.
+/// Sum, Min, Max and Average over a property of the matching objects. A property of the queried type is aggregated by
+/// core (<see cref="ResultsHandle.TryGetAggregate"/>, then <see cref="FromCore"/>). A path through links is read object by
+/// object and aggregated with the matching LINQ to Objects operator (<see cref="Compute"/>). Both follow LINQ: nulls are
+/// ignored, an empty sequence sums to zero and throws for Min, Max and Average over a non-nullable type, and integer sums
+/// throw <see cref="OverflowException"/> when they do not fit. Core ignores NaN in float and double properties, so Sum, Min,
+/// Max and Average skip NaN values, where LINQ to Objects would return NaN.
 /// </summary>
 internal static class AggregateOperators
 {
@@ -46,6 +49,49 @@ internal static class AggregateOperators
 
         return underlying == typeof(int) || underlying == typeof(long) || underlying == typeof(float) ||
                underlying == typeof(double) || underlying == typeof(decimal);
+    }
+
+    internal static AggregateOperation ToOperation(string op) => op switch
+    {
+        nameof(Queryable.Sum) => AggregateOperation.Sum,
+        nameof(Queryable.Min) => AggregateOperation.Min,
+        nameof(Queryable.Max) => AggregateOperation.Max,
+        nameof(Queryable.Average) => AggregateOperation.Average,
+        _ => throw new NotSupportedException($"The aggregate '{op}' is not supported."),
+    };
+
+    /// <summary>
+    /// Turns the result of a core aggregate into what the LINQ operator returns before the final conversion to the
+    /// result type: an empty sum is zero, and Min, Max and Average over no values are <c>null</c> for a nullable property
+    /// and throw for a non-nullable one, as LINQ to Objects does.
+    /// </summary>
+    internal static object? FromCore(string op, Type propertyType, bool hasValue, RealmValue value)
+    {
+        var underlying = Nullable.GetUnderlyingType(propertyType) ?? propertyType;
+        if (!hasValue)
+        {
+            if (op == nameof(Queryable.Sum))
+            {
+                return Convert.ChangeType(0, underlying, CultureInfo.InvariantCulture);
+            }
+
+            if (underlying != propertyType)
+            {
+                return null;
+            }
+
+            throw new InvalidOperationException("Sequence contains no elements");
+        }
+
+        return value.Type switch
+        {
+            RealmValueType.Int => value.AsInt64(),
+            RealmValueType.Float => value.AsFloat(),
+            RealmValueType.Double => value.AsDouble(),
+            RealmValueType.Decimal128 => value.AsDecimal(),
+            RealmValueType.Date => value.AsDate(),
+            _ => throw new NotSupportedException($"{op} returned an unexpected {value.Type} value."),
+        };
     }
 
     internal static object? Compute(string op, Type propertyType, IEnumerable<RealmValue> values)
