@@ -16,6 +16,7 @@ Patches applied on top of `v20.1.2`:
 |---|---|
 | Replace OpenSSL with a vendored, minimal Mbed TLS (AES only) for encryption on Android and Linux | OpenSSL was about 3.3 MB of the 7.9 MB library, and the prebuilt copy was frozen with no security updates. See below. |
 | Add `FieldValues::reserve` | Creating an object with all its values in one call (`shared_realm_create_object_with_values`) grew the vector once per value. |
+| Size a new big blob for its value (`ArrayBlob::create(size_t)`) | Each string over 63 bytes was created at 128 bytes and reallocated to 256 right away: two allocations, a copy and a free per string. The stored bytes are the same. |
 
 ### Native library size (Android)
 

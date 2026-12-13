@@ -26,6 +26,9 @@ All notable changes to Plugin.Maui.Realm are documented in this file. The format
   longer copies the property's schema entry in the native wrapper. Adding 10,000 objects went from 60 to 47 ms.
 - `Realm.Add` creates a new object together with the values of its primitive properties in one native call, instead of
   inserting defaults and setting each property separately. Adding 10,000 objects went from 47 to 43 ms.
+- Strings longer than 63 bytes are stored with one allocation instead of two plus a copy (Realm Core created each one at
+  128 bytes and grew it straight away). Adding 10,000 objects with a 120-character string each went from 54.4 to 53.0 ms
+  on an iPhone 14 Plus (median of 12 alternating runs). The file format is unchanged.
 
 ## [0.1.0] - 2026-12-12
 
