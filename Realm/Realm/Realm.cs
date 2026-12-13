@@ -17,11 +17,13 @@
 ////////////////////////////////////////////////////////////////////////////
 
 using System;
+using System.Buffers;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Runtime.InteropServices;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using Realms.Dynamic;
@@ -536,9 +538,17 @@ public class Realm : IDisposable
         var objectName = objectType.GetMappedOrOriginalName();
         Argument.Ensure(Metadata.TryGetValue(objectName, out var metadata), $"The class {objectType.Name} is not in the limited set of classes for this realm", nameof(objectType));
 
+        var hasPrimaryKey = metadata.Helper.TryGetPrimaryKeyValue(obj, out var primaryKey);
+        if (!update && obj.Accessor is UnmanagedAccessor { ObjectSchema: { } classSchema } &&
+            metadata.GetCreationProperties(classSchema) is { Length: > 0 and <= MaxCreationProperties } creationProperties)
+        {
+            AddWithValues(obj, objectName, metadata, creationProperties, hasPrimaryKey, primaryKey);
+            return;
+        }
+
         ObjectHandle objectHandle;
         bool isNew;
-        if (metadata.Helper.TryGetPrimaryKeyValue(obj, out var primaryKey))
+        if (hasPrimaryKey)
         {
             var pkProperty = metadata.Schema.PrimaryKeyProperty!.Value;
             objectHandle = SharedRealmHandle.CreateObjectWithPrimaryKey(pkProperty, primaryKey, metadata.TableKey, objectName, update, out isNew);
@@ -550,6 +560,100 @@ public class Realm : IDisposable
         }
 
         obj.CreateAndSetAccessor(objectHandle, this, metadata, copyToRealm: true, update: update, skipDefaults: isNew);
+    }
+
+    // The values are passed on the stack, so the fast path is limited to models of a reasonable size.
+    private const int MaxCreationProperties = 64;
+
+    /// <summary>
+    /// Adds a new object by creating it together with the values of its primitive properties in one native call. Core
+    /// then writes each value once, instead of inserting a default and replacing it with one set call per property. Links,
+    /// collections and embedded objects are still copied by the generated code afterwards.
+    /// </summary>
+    private unsafe void AddWithValues(IRealmObjectBase obj, string objectName, Metadata metadata, Metadata.CreationProperty[] properties,
+        bool hasPrimaryKey, in RealmValue primaryKey)
+    {
+        var accessor = obj.Accessor;
+        var creationValues = ArrayPool<RealmValue>.Shared.Rent(metadata.PropertyIndices.Count);
+        byte[]? buffer = null;
+        try
+        {
+            // Read the values (nulls are what a new object holds anyway) and size one UTF-8 buffer for strings and data.
+            var bytes = 0;
+            foreach (var property in properties)
+            {
+                var value = accessor.GetValue(property.Name);
+                switch (value.Type)
+                {
+                    case RealmValueType.Null:
+                        continue;
+                    case RealmValueType.String:
+                        bytes += Encoding.UTF8.GetByteCount(value.AsString());
+                        break;
+                    case RealmValueType.Data:
+                        bytes += value.AsData().Length;
+                        break;
+                }
+
+                creationValues[(int)property.Index] = value;
+            }
+
+            Span<IntPtr> indices = stackalloc IntPtr[properties.Length];
+            Span<PrimitiveValue> natives = stackalloc PrimitiveValue[properties.Length];
+
+            // At least one byte, so an empty string still gets a non-null pointer (a null pointer is a null string).
+            buffer = ArrayPool<byte>.Shared.Rent(Math.Max(bytes, 1));
+            ObjectHandle objectHandle;
+            fixed (byte* start = buffer)
+            {
+                var offset = 0;
+                var count = 0;
+                foreach (var property in properties)
+                {
+                    var value = creationValues[(int)property.Index];
+                    switch (value.Type)
+                    {
+                        case RealmValueType.Null:
+                            continue;
+                        case RealmValueType.String:
+                            var written = Encoding.UTF8.GetBytes(value.AsString(), 0, value.AsString().Length, buffer, offset);
+                            natives[count] = PrimitiveValue.String((IntPtr)(start + offset), written);
+                            offset += written;
+                            break;
+                        case RealmValueType.Data:
+                            var data = value.AsData();
+                            data.CopyTo(buffer, offset);
+                            natives[count] = PrimitiveValue.Data((IntPtr)(start + offset), data.Length);
+                            offset += data.Length;
+                            break;
+                        default:
+                            natives[count] = value.ToNative().Value;
+                            break;
+                    }
+
+                    indices[count] = property.Index;
+                    count++;
+                }
+
+                var pkProperty = hasPrimaryKey ? metadata.Schema.PrimaryKeyProperty : null;
+                objectHandle = SharedRealmHandle.CreateObjectWithValues(metadata.TableKey, pkProperty, primaryKey, objectName, indices[..count], natives[..count]);
+            }
+
+            if (hasPrimaryKey && primaryKey.Type != RealmValueType.Null)
+            {
+                creationValues[(int)metadata.GetPropertyIndex(metadata.Schema.PrimaryKeyProperty!.Value.Name)] = primaryKey;
+            }
+
+            obj.CreateAndSetAccessor(objectHandle, this, metadata, copyToRealm: true, update: false, skipDefaults: true, creationValues: creationValues);
+        }
+        finally
+        {
+            ArrayPool<RealmValue>.Shared.Return(creationValues, clearArray: true);
+            if (buffer != null)
+            {
+                ArrayPool<byte>.Shared.Return(buffer);
+            }
+        }
     }
 
     private bool ShouldAddNewObject(IRealmObjectBase obj)

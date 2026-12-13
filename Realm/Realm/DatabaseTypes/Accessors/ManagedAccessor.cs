@@ -51,6 +51,12 @@ public abstract class ManagedAccessor
 
     internal ObjectHandle ObjectHandle { get; private set; }
 
+    /// <summary>
+    /// While an object is being added, the values it was created with (see <see cref="Realm"/>.AddInternal), by property
+    /// index. The generated code then copies every value of the unmanaged object over, and the copies of these are skipped.
+    /// </summary>
+    internal RealmValue[]? CreationValues { get; set; }
+
     /// <inheritdoc/>
     public Realm Realm { get; private set; }
 
@@ -112,12 +118,22 @@ public abstract class ManagedAccessor
     /// <inheritdoc/>
     public void SetValue(string propertyName, RealmValue val)
     {
+        if (CreationValues != null && IsCreationValue(propertyName, val))
+        {
+            return;
+        }
+
         ObjectHandle.SetValue(propertyName, Metadata, val, Realm);
     }
 
     /// <inheritdoc/>
     public void SetValueUnique(string propertyName, RealmValue val)
     {
+        if (CreationValues != null && IsCreationValue(propertyName, val))
+        {
+            return;
+        }
+
         if (Realm.IsInMigration)
         {
             ObjectHandle.SetValue(propertyName, Metadata, val, Realm);
@@ -126,6 +142,22 @@ public abstract class ManagedAccessor
         {
             ObjectHandle.SetValueUnique(propertyName, Metadata, val);
         }
+    }
+
+    // Whether the object already holds val for this property because it was created with it. Each creation value is
+    // used once, so a later write of the same property (for example from OnManaged) goes through.
+    private bool IsCreationValue(string propertyName, in RealmValue val)
+    {
+        var values = CreationValues!;
+        var index = (int)Metadata.GetPropertyIndex(propertyName);
+        if (index >= values.Length || values[index].Type == RealmValueType.Null)
+        {
+            return false;
+        }
+
+        var created = values[index];
+        values[index] = default;
+        return created.Equals(val);
     }
 
     /// <inheritdoc/>

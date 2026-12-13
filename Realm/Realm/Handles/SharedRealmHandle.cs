@@ -169,6 +169,11 @@ internal class SharedRealmHandle : StandaloneHandle
                                                          [MarshalAs(UnmanagedType.U1)] bool update,
                                                          [MarshalAs(UnmanagedType.U1)] out bool is_new, out NativeException ex);
 
+        [DllImport(InteropConfig.DLL_NAME, EntryPoint = "shared_realm_create_object_with_values", CallingConvention = CallingConvention.Cdecl)]
+        public static extern unsafe IntPtr create_object_with_values(SharedRealmHandle sharedRealm, UInt32 table_key,
+                                                                    [MarshalAs(UnmanagedType.U1)] bool has_primary_key, PrimitiveValue primary_key,
+                                                                    IntPtr* property_indices, PrimitiveValue* values, IntPtr count, out NativeException ex);
+
         [DllImport(InteropConfig.DLL_NAME, EntryPoint = "shared_realm_get_schema", CallingConvention = CallingConvention.Cdecl)]
         public static extern void get_schema(SharedRealmHandle sharedRealm, IntPtr callback, out NativeException ex);
 
@@ -622,6 +627,45 @@ internal class SharedRealmHandle : StandaloneHandle
 
     public ObjectHandle CreateObjectWithPrimaryKey(Property pkProperty, in RealmValue primaryKey, TableKey tableKey, string parentType, bool update, out bool isNew)
     {
+        ValidatePrimaryKey(pkProperty, primaryKey, parentType);
+
+        var (primitiveValue, handles) = primaryKey.ToNative();
+        var result = NativeMethods.create_object_unique(this, tableKey.Value, primitiveValue, update, out isNew, out var ex);
+        handles?.Dispose();
+        ex.ThrowIfNecessary();
+        return new ObjectHandle(this, result);
+    }
+
+    /// <summary>
+    /// Creates an object with the values of some of its primitive properties (see Realm.AddInternal). Throws for a
+    /// duplicate primary key without creating anything.
+    /// </summary>
+    public unsafe ObjectHandle CreateObjectWithValues(TableKey tableKey, Property? pkProperty, in RealmValue primaryKey, string parentType,
+        ReadOnlySpan<IntPtr> propertyIndices, ReadOnlySpan<PrimitiveValue> values)
+    {
+        PrimitiveValue nativeKey = default;
+        RealmValue.HandlesToCleanup? keyHandles = null;
+        if (pkProperty.HasValue)
+        {
+            ValidatePrimaryKey(pkProperty.Value, primaryKey, parentType);
+            (nativeKey, keyHandles) = primaryKey.ToNative();
+        }
+
+        IntPtr result;
+        NativeException ex;
+        fixed (IntPtr* indicesPtr = propertyIndices)
+        fixed (PrimitiveValue* valuesPtr = values)
+        {
+            result = NativeMethods.create_object_with_values(this, tableKey.Value, pkProperty.HasValue, nativeKey, indicesPtr, valuesPtr, (IntPtr)values.Length, out ex);
+        }
+
+        keyHandles?.Dispose();
+        ex.ThrowIfNecessary();
+        return new ObjectHandle(this, result);
+    }
+
+    private static void ValidatePrimaryKey(Property pkProperty, in RealmValue primaryKey, string parentType)
+    {
         if (primaryKey.Type == RealmValueType.Null)
         {
             // If passed primary key value is null, validate that the property is nullable
@@ -638,12 +682,6 @@ internal class SharedRealmHandle : StandaloneHandle
                 throw new ArgumentException($"{parentType}'s primary key is defined as {primaryKey.Type}, but the value passed is of type {pkProperty.Type.ToRealmValueType()}");
             }
         }
-
-        var (primitiveValue, handles) = primaryKey.ToNative();
-        var result = NativeMethods.create_object_unique(this, tableKey.Value, primitiveValue, update, out isNew, out var ex);
-        handles?.Dispose();
-        ex.ThrowIfNecessary();
-        return new ObjectHandle(this, result);
     }
 
     public SharedRealmHandle Freeze()

@@ -551,6 +551,78 @@ REALM_EXPORT Object* shared_realm_create_object_unique(const SharedRealm& realm,
     });
 }
 
+// Creates an object together with the values of its primitive properties, so core writes each value once at insertion
+// instead of inserting defaults and then replacing them with one set call (and one P/Invoke) per property.
+// property_indices index the object schema's persisted properties. Only primitive (non-link, non-collection, non-mixed)
+// properties may be passed; their values are checked as object_set_value checks them. A duplicate primary key throws
+// without creating or changing anything.
+REALM_EXPORT Object* shared_realm_create_object_with_values(const SharedRealm& realm, TableKey table_key, bool has_primary_key, realm_value_t primary_key,
+    const size_t* property_indices, const realm_value_t* values, size_t count, NativeException::Marshallable& ex)
+{
+    return handle_errors(ex, [&]() {
+        realm->verify_in_write();
+
+        const TableRef table = get_table(realm, table_key);
+        const ObjectSchema& object_schema = *realm->schema().find(table_key);
+
+        FieldValues fields;
+        fields.reserve(count + 1); // + 1: core adds the primary key
+        for (size_t i = 0; i < count; i++) {
+            const Property& prop = object_schema.persisted_properties[property_indices[i]];
+            const realm_value_t& value = values[i];
+            const auto base_type = prop.type & ~PropertyType::Flags;
+            if (is_collection(prop.type) || base_type == PropertyType::Object || base_type == PropertyType::Mixed ||
+                base_type == PropertyType::LinkingObjects || prop.is_primary) {
+                throw std::invalid_argument(util::format("%1.%2 cannot be set when the object is created.", object_schema.name, prop.name));
+            }
+
+            if (value.is_null()) {
+                if (!is_nullable(prop.type))
+                    throw NotNullable(object_schema.name, prop.name);
+            }
+            else if (to_capi(prop.type) != value.type) {
+                throw PropertyTypeMismatchException(object_schema.name, prop.name, to_string(prop.type), to_string(value.type));
+            }
+
+            const Mixed field = from_capi(value);
+            if (field.is_type(type_String) && field.get_string().size() > Table::max_string_size)
+                throw LogicError(ErrorCodes::LimitExceeded, "String too big");
+            if (field.is_type(type_Binary) && field.get_binary().size() > ArrayBlob::max_binary_size)
+                throw LogicError(ErrorCodes::LimitExceeded, "Binary too big");
+
+            fields.insert(prop.column_key, field);
+        }
+
+        Obj obj;
+        if (has_primary_key) {
+            const Property& primary_key_property = *object_schema.primary_key_property();
+            if (!primary_key_property.type_is_nullable() && primary_key.is_null()) {
+                throw NotNullable(object_schema.name, primary_key_property.name);
+            }
+
+            if (!primary_key.is_null() && to_capi(primary_key_property.type) != primary_key.type) {
+                throw PropertyTypeMismatchException(object_schema.name, primary_key_property.name, to_string(primary_key_property.type), to_string(primary_key.type));
+            }
+
+            const Mixed key = from_capi(primary_key);
+            try {
+                // UpdateMode::never throws before it changes anything if the key exists.
+                obj = table->create_object_with_primary_key(key, std::move(fields), Table::UpdateMode::never);
+            }
+            catch (const ObjectAlreadyExists&) {
+                std::ostringstream string_builder;
+                string_builder << key;
+                throw SetDuplicatePrimaryKeyValueException(object_schema.name, primary_key_property.name, string_builder.str());
+            }
+        }
+        else {
+            obj = table->create_object(ObjKey(), fields);
+        }
+
+        return new Object(realm, object_schema, obj);
+    });
+}
+
 REALM_EXPORT void shared_realm_get_schema(const SharedRealm& realm, void* managed_callback, NativeException::Marshallable& ex)
 {
     handle_errors(ex, [&]() {

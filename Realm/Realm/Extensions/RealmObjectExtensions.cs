@@ -39,10 +39,25 @@ internal static class RealmObjectExtensions
 
     public static void CreateAndSetAccessor(this ISettableManagedAccessor iro,
         ObjectHandle handle, Realm realm, Metadata metadata,
-        bool copyToRealm = false, bool update = false, bool skipDefaults = false)
+        bool copyToRealm = false, bool update = false, bool skipDefaults = false, RealmValue[]? creationValues = null)
     {
         var accessor = metadata.Helper.CreateAccessor() ?? new GenericManagedAccessor();
         accessor.Initialize(realm, handle, metadata);
-        iro.SetManagedAccessor(accessor, copyToRealm ? metadata.Helper : null, update, skipDefaults);
+        if (creationValues == null)
+        {
+            iro.SetManagedAccessor(accessor, copyToRealm ? metadata.Helper : null, update, skipDefaults);
+            return;
+        }
+
+        // The object was created with these values (Realm.AddInternal); the generated copy code skips them.
+        accessor.CreationValues = creationValues;
+        try
+        {
+            iro.SetManagedAccessor(accessor, copyToRealm ? metadata.Helper : null, update, skipDefaults);
+        }
+        finally
+        {
+            accessor.CreationValues = null;
+        }
     }
 }

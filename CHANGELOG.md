@@ -24,6 +24,8 @@ All notable changes to Plugin.Maui.Realm are documented in this file. The format
   be used in place of this package's.
 - Adding an object with a primary key looks the key up once instead of twice, and reading or writing a property no
   longer copies the property's schema entry in the native wrapper. Adding 10,000 objects went from 60 to 47 ms.
+- `Realm.Add` creates a new object together with the values of its primitive properties in one native call, instead of
+  inserting defaults and setting each property separately. Adding 10,000 objects went from 47 to 43 ms.
 
 ## [0.1.0] - 2026-12-12
 
