@@ -1,0 +1,28 @@
+{"engine":"Plugin.Maui.Realm","rows":10000,"open_ms":6.53,"first_find_ms":0.46,"first_query_ms":26.54,"total_ms":33.53,"check":53861400}
+{"engine":"Plugin.Maui.Realm (encrypted)","rows":10000,"open_ms":7.46,"first_find_ms":0.52,"first_query_ms":29.36,"total_ms":37.34,"check":53861400}
+{"engine":"sqlite-net-pcl","rows":10000,"open_ms":6.43,"first_find_ms":3.70,"first_query_ms":6.01,"total_ms":16.14,"check":53861400}
+{"engine":"Microsoft.Data.Sqlite","rows":10000,"open_ms":9.07,"first_find_ms":0.14,"first_query_ms":4.21,"total_ms":13.43,"check":53861400}
+{"engine":"Plugin.Maui.Realm (encrypted)","rows":10000,"open_ms":7.53,"first_find_ms":0.55,"first_query_ms":29.27,"total_ms":37.36,"check":53861400}
+{"engine":"sqlite-net-pcl","rows":10000,"open_ms":5.71,"first_find_ms":3.63,"first_query_ms":6.02,"total_ms":15.36,"check":53861400}
+{"engine":"Microsoft.Data.Sqlite","rows":10000,"open_ms":8.13,"first_find_ms":0.14,"first_query_ms":3.86,"total_ms":12.14,"check":53861400}
+{"engine":"Plugin.Maui.Realm","rows":10000,"open_ms":6.27,"first_find_ms":0.48,"first_query_ms":27.06,"total_ms":33.81,"check":53861400}
+{"engine":"sqlite-net-pcl","rows":10000,"open_ms":5.66,"first_find_ms":3.59,"first_query_ms":5.97,"total_ms":15.22,"check":53861400}
+{"engine":"Microsoft.Data.Sqlite","rows":10000,"open_ms":9.01,"first_find_ms":0.15,"first_query_ms":3.96,"total_ms":13.11,"check":53861400}
+{"engine":"Plugin.Maui.Realm","rows":10000,"open_ms":6.29,"first_find_ms":0.48,"first_query_ms":27.39,"total_ms":34.15,"check":53861400}
+{"engine":"Plugin.Maui.Realm (encrypted)","rows":10000,"open_ms":6.60,"first_find_ms":0.53,"first_query_ms":29.31,"total_ms":36.44,"check":53861400}
+{"engine":"Microsoft.Data.Sqlite","rows":10000,"open_ms":8.55,"first_find_ms":0.15,"first_query_ms":4.01,"total_ms":12.70,"check":53861400}
+{"engine":"Plugin.Maui.Realm","rows":10000,"open_ms":6.71,"first_find_ms":0.48,"first_query_ms":27.21,"total_ms":34.40,"check":53861400}
+{"engine":"Plugin.Maui.Realm (encrypted)","rows":10000,"open_ms":7.39,"first_find_ms":0.50,"first_query_ms":29.64,"total_ms":37.53,"check":53861400}
+{"engine":"sqlite-net-pcl","rows":10000,"open_ms":5.87,"first_find_ms":3.77,"first_query_ms":6.06,"total_ms":15.69,"check":53861400}
+{"engine":"Plugin.Maui.Realm","rows":10000,"open_ms":6.30,"first_find_ms":0.49,"first_query_ms":27.14,"total_ms":33.93,"check":53861400}
+{"engine":"Plugin.Maui.Realm (encrypted)","rows":10000,"open_ms":7.54,"first_find_ms":0.52,"first_query_ms":29.90,"total_ms":37.96,"check":53861400}
+{"engine":"sqlite-net-pcl","rows":10000,"open_ms":6.23,"first_find_ms":3.72,"first_query_ms":5.95,"total_ms":15.91,"check":53861400}
+{"engine":"Microsoft.Data.Sqlite","rows":10000,"open_ms":9.09,"first_find_ms":0.15,"first_query_ms":4.03,"total_ms":13.28,"check":53861400}
+{"engine":"Plugin.Maui.Realm (encrypted)","rows":10000,"open_ms":5.78,"first_find_ms":0.53,"first_query_ms":29.06,"total_ms":35.37,"check":53861400}
+{"engine":"sqlite-net-pcl","rows":10000,"open_ms":5.81,"first_find_ms":3.58,"first_query_ms":6.04,"total_ms":15.43,"check":53861400}
+{"engine":"Microsoft.Data.Sqlite","rows":10000,"open_ms":9.30,"first_find_ms":0.15,"first_query_ms":4.04,"total_ms":13.48,"check":53861400}
+{"engine":"Plugin.Maui.Realm","rows":10000,"open_ms":7.10,"first_find_ms":0.47,"first_query_ms":27.41,"total_ms":34.98,"check":53861400}
+{"engine":"sqlite-net-pcl","rows":10000,"open_ms":6.35,"first_find_ms":3.68,"first_query_ms":5.91,"total_ms":15.94,"check":53861400}
+{"engine":"Microsoft.Data.Sqlite","rows":10000,"open_ms":9.10,"first_find_ms":0.14,"first_query_ms":3.96,"total_ms":13.21,"check":53861400}
+{"engine":"Plugin.Maui.Realm","rows":10000,"open_ms":5.86,"first_find_ms":0.49,"first_query_ms":28.36,"total_ms":34.71,"check":53861400}
+{"engine":"Plugin.Maui.Realm (encrypted)","rows":10000,"open_ms":7.34,"first_find_ms":0.50,"first_query_ms":30.58,"total_ms":38.42,"check":53861400}

@@ -234,7 +234,7 @@ def fork_chart(run, out):
     axes[1].legend(loc="upper left", fontsize=8, frameon=False)
     fig.suptitle("What this fork adds: LINQ aggregates, Take/DistinctBy, encryption", fontsize=13, fontweight="bold", x=0.01, ha="left")
     extra = [
-        "Realm's Sum/Average/Min/Max read every matching row and aggregate in managed code; SQLite aggregates inside the engine (this is a real gap, not a measurement artefact).",
+        "Realm's Sum/Average/Min/Max over a property are computed by Realm Core while it runs the query, as SQLite computes its aggregates inside the engine.",
         "Encrypted SQLite needs SQLCipher, a different native library, so it is not part of the comparison. The open benchmark is a warm reopen (library loaded, file cached), not a process cold start.",
     ]
     fig.text(0.01, 0.005, caption(run, extra), fontsize=7.5, va="bottom", ha="left", color="#333", linespacing=1.4)
