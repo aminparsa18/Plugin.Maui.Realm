@@ -6,4 +6,6 @@
 	<uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
 	<uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />
 	<uses-permission android:name="android.permission.INTERNET" />
+	<!-- MAUI's Battery API (used for the device report) throws on Android unless this is declared. -->
+	<uses-permission android:name="android.permission.BATTERY_STATS" />
 </manifest>

@@ -111,6 +111,11 @@ public class MainPageViewModel : BaseViewModel
             File.WriteAllText(Path.Combine(MauiProgram.ResultsRoot, "failed.txt"), ex.ToString());
         }
 
+#if ANDROID
+        // Exiting while the activity is in the foreground makes Android start it again, so finish it and remove its task first.
+        MainThread.BeginInvokeOnMainThread(() => Platform.CurrentActivity?.FinishAndRemoveTask());
+        Thread.Sleep(1000);
+#endif
         // Thread.Abort is gone in modern .NET, so exit the process directly once results are written.
         Environment.Exit(0);
     }
