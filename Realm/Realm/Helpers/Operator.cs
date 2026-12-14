@@ -24,8 +24,8 @@ namespace Realms.Helpers;
 
 /// <summary>
 /// A class that exposes a set of methods that we know are defined on a generic argument
-/// but there's no way to express them via the C# generic constraint system. It is generated
-/// by T4 transforming Operator.tt.
+/// but there's no way to express them via the C# generic constraint system. It was originally generated
+/// from a T4 template; it is now maintained by hand.
 /// </summary>
 [Preserve]
 internal static class Operator
