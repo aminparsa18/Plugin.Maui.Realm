@@ -39,7 +39,7 @@ namespace Realms.Helpers
     [Preserve]
     internal static class Operator
     {
-        private static readonly IDictionary<(Type, Type), IConverter> _valueConverters = new Dictionary<(Type, Type), IConverter>
+        private static readonly Dictionary<(Type, Type), Func<IConverter>> _valueConverters = new()
         {
 <#
             var realmValueContents = GetFileContents("../DatabaseTypes/RealmValue.cs");
@@ -47,7 +47,7 @@ namespace Realms.Helpers
             foreach (var type in implicitToRealmValueTypes)
             {
 #>
-            [(<#= StringToType(type) #>, typeof(RealmValue))] = new <#= ToFriendlyMethodName(type) #>RealmValueConverter(),
+            [(<#= StringToType(type) #>, typeof(RealmValue))] = static () => new <#= ToFriendlyMethodName(type) #>RealmValueConverter(),
 <#
             }
 
@@ -55,30 +55,30 @@ namespace Realms.Helpers
             foreach (var type in explicitFromRealmValueTypes)
             {
 #>
-            [(typeof(RealmValue), <#= StringToType(type) #>)] = new RealmValue<#= ToFriendlyMethodName(type) #>Converter(),
+            [(typeof(RealmValue), <#= StringToType(type) #>)] = static () => new RealmValue<#= ToFriendlyMethodName(type) #>Converter(),
 <#
             }
 
             foreach (var tuple in GenerateIntegralTypeMatrix())
             {
 #>
-            [(typeof(<#= tuple.Item1 #>), typeof(<#= tuple.Item2 #>))] = new <#= ToFriendlyMethodName(tuple.Item1) #><#= ToFriendlyMethodName(tuple.Item2) #>Converter(),
+            [(typeof(<#= tuple.Item1 #>), typeof(<#= tuple.Item2 #>))] = static () => new <#= ToFriendlyMethodName(tuple.Item1) #><#= ToFriendlyMethodName(tuple.Item2) #>Converter(),
 <#
             }
 
             foreach (var tuple in GenerateFloatingPointTypeMatrix())
             {
 #>
-            [(typeof(<#= tuple.Item1 #>), typeof(<#= tuple.Item2 #>))] = new <#= ToFriendlyMethodName(tuple.Item1) #><#= ToFriendlyMethodName(tuple.Item2) #>Converter(),
+            [(typeof(<#= tuple.Item1 #>), typeof(<#= tuple.Item2 #>))] = static () => new <#= ToFriendlyMethodName(tuple.Item1) #><#= ToFriendlyMethodName(tuple.Item2) #>Converter(),
 <#
             }
 #>
-            [(typeof(RealmValue), typeof(IRealmObjectBase))] = new RealmValueIRealmObjectBaseConverter(),
-            [(typeof(IRealmObjectBase), typeof(RealmValue))] = new IRealmObjectBaseRealmValueConverter(),
-            [(typeof(IList<RealmValue>), typeof(RealmValue))] = new IListRealmValueConverter(),
-            [(typeof(RealmValue), typeof(IList<RealmValue>))] = new RealmValueIListConverter(),
-            [(typeof(IDictionary<string, RealmValue>), typeof(RealmValue))] = new IDictionaryRealmValueConverter(),
-            [(typeof(RealmValue), typeof(IDictionary<string, RealmValue>))] = new RealmValueIDictionaryConverter(),
+            [(typeof(RealmValue), typeof(IRealmObjectBase))] = static () => new RealmValueIRealmObjectBaseConverter(),
+            [(typeof(IRealmObjectBase), typeof(RealmValue))] = static () => new IRealmObjectBaseRealmValueConverter(),
+            [(typeof(IList<RealmValue>), typeof(RealmValue))] = static () => new IListRealmValueConverter(),
+            [(typeof(RealmValue), typeof(IList<RealmValue>))] = static () => new RealmValueIListConverter(),
+            [(typeof(IDictionary<string, RealmValue>), typeof(RealmValue))] = static () => new IDictionaryRealmValueConverter(),
+            [(typeof(RealmValue), typeof(IDictionary<string, RealmValue>))] = static () => new RealmValueIDictionaryConverter(),
         };
 
         /// <summary>
@@ -189,9 +189,9 @@ namespace Realms.Helpers
 
             var sourceType = value.GetType();
 
-            if (_valueConverters.TryGetValue((sourceType, targetType), out var converter))
+            if (_valueConverters.TryGetValue((sourceType, targetType), out var createConverter))
             {
-                return ((IGenericConverter<TResult>)converter).Convert(value);
+                return ((IGenericConverter<TResult>)createConverter()).Convert(value);
             }
 
             if (value is IConvertible)
@@ -226,9 +226,9 @@ namespace Realms.Helpers
                 {
                     _converter = (ISpecializedConverter<TSource, TTarget>)new UnaryConverter<TSource>();
                 }
-                else if (_valueConverters.TryGetValue((sourceType, targetType), out var converter))
+                else if (_valueConverters.TryGetValue((sourceType, targetType), out var createConverter))
                 {
-                    _converter = (ISpecializedConverter<TSource, TTarget>)converter;
+                    _converter = (ISpecializedConverter<TSource, TTarget>)createConverter();
                 }
                 else if (targetType.IsAssignableFrom(sourceType) || sourceType == typeof(object))
                 {

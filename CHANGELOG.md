@@ -33,6 +33,10 @@ All notable changes to Plugin.Maui.Realm are documented in this file. The format
   directly instead of building a heap-allocated B+tree accessor for every link. Adding 10,000 objects that link to 10
   categories is about 1 ms (2%) faster on an iPhone 14 Plus (24 alternating runs, normalized by SQLite's time in the same
   runs). The bytes written are the same.
+- The first LINQ query, and the first read of a value through `RealmValue.As<T>()`, no longer create all 298 internal
+  value converters at once; each one is created when its pair of types is first converted. On an iPhone 14 Plus, the first
+  filtered query in a fresh process went from 29.6 to 13.5 ms, and opening a Realm plus the first lookup and first query
+  from 37.7 to 21.4 ms (median of 18 cold launches each).
 
 ## [0.1.0] - 2026-12-12
 
