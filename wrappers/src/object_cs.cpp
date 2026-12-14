@@ -30,6 +30,10 @@
 #include <realm/exceptions.hpp>
 
 namespace realm::binding {
+// Marks a value object_get_values leaves to object_get_value. Outside realm_value_type's range on purpose; the managed
+// side knows it as ObjectHandle.NotCachedType.
+constexpr auto RLM_TYPE_NOT_CACHED = realm_value_type(0xFF);
+
 REALM_FORCEINLINE KeyPathArray construct_key_path_array(const ObjectSchema& object)
 {
     KeyPathArray keyPathArray;
@@ -125,6 +129,51 @@ extern "C" {
                 *value = to_capi(std::move(val));
                 break;
             }
+        });
+    }
+
+    // Reads several properties of one object in one call, for the managed read cache (ObjectReadCache). out[i] gets the
+    // value of persisted property property_ndxs[i]; only primitive, string and RealmValue properties may be asked
+    // for. A RealmValue that holds a link, a collection or binary data gets the type RLM_TYPE_NOT_CACHED instead,
+    // so no accessor is allocated for it and the managed side reads it through object_get_value. *counters gets the
+    // versioning counters of the object's table (Allocator::get_versioning_counters) and the return value is their
+    // sum now: the values stay current until that sum changes. String values point into the Realm file and must be
+    // copied before the next call into the Realm.
+    REALM_EXPORT uint64_t object_get_values(const Object& object, const size_t* property_ndxs, size_t count,
+                                            realm_value_t* out, const Allocator::VersioningCounters** counters,
+                                            NativeException::Marshallable& ex)
+    {
+        return handle_errors(ex, [&]() -> uint64_t {
+            verify_can_get(object);
+
+            const Obj& obj = object.get_obj();
+            const auto& properties = object.get_object_schema().persisted_properties;
+            for (size_t i = 0; i < count; ++i) {
+                Mixed val = obj.get_any(properties[property_ndxs[i]].column_key);
+                if (!val.is_null()) {
+                    switch (val.get_type()) {
+                        case type_Binary:
+                        case type_Link:
+                        case type_TypedLink:
+                        case type_List:
+                        case type_Dictionary:
+                        case type_Set:
+                            out[i] = realm_value_t{};
+                            out[i].type = RLM_TYPE_NOT_CACHED;
+                            continue;
+                        default:
+                            break;
+                    }
+                }
+
+                out[i] = to_capi(val);
+            }
+
+            const auto& versioning = obj.get_table()->get_alloc().get_versioning_counters();
+            *counters = &versioning;
+            return versioning.content.load(std::memory_order_relaxed) +
+                   versioning.storage.load(std::memory_order_relaxed) +
+                   versioning.instance.load(std::memory_order_relaxed);
         });
     }
 
