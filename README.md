@@ -97,18 +97,18 @@ Measured on an iPhone 14 Plus, Release build, 10,000 rows, mean per operation. B
 | --- | --- | --- |
 | Insert 10,000 rows in one transaction | 43 ms | **28 ms** |
 | Insert one row and commit | 3.5 ms | **1.3 ms** |
-| Find by primary key | **2.7 µs** | 35 µs |
+| Find by primary key | **2.5 µs** | 35 µs |
 | Count rows matching a filter | **27 µs** | 684 µs |
-| Filter, order, `ToList` | **4.0 ms** | 4.9 ms |
+| Filter, order, `ToList` | **3.8 ms** | 4.9 ms |
 | Load all rows (not reading columns) | **11 ms** | 27 ms |
-| Load all rows and read every column | **28 ms** | 31 ms |
+| Load all rows and read every column | **26 ms** | 31 ms |
 | Change one field of one row | 3.7 ms | **1.1 ms** |
 | `Sum` or `Average` over 10,000 rows | **0.33 to 0.37 ms** | 0.71 to 0.81 ms |
 | First use in a fresh process (open and first queries) | 34 ms | **16 ms** |
 
 Realm is faster at lookups, counts, queries, loading and aggregates; SQLite is faster at writes (bulk insert, single insert, update, delete) and at starting up. Realm's `Sum`, `Average`, `Min` and `Max` over a property of the queried type are computed inside Realm Core, so they no longer read every row; over a path through links they still do.
 
-These are iOS numbers only; nothing has been measured on Android yet. Realm objects are live and sqlite-net-pcl returns copies, so some rows are not like-for-like. The write rows that include a commit are noisy (the same single-insert operation measured 3.5 and 4.6 ms in one run). The [full results and method](Tests/Benchmarks/results/2026-12-13-iphone14plus/README.md) list every caveat and show what each performance change bought; the [first run](Tests/Benchmarks/results/2026-12-12-iphone14plus/README.md) is kept for comparison.
+These are iOS numbers only; nothing has been measured on Android yet. Realm objects are live and sqlite-net-pcl returns copies, so some rows are not like-for-like. The write rows that include a commit are noisy (the same single-insert operation measured 3.5 and 4.6 ms in one run). The [full results and method](Tests/Benchmarks/results/2026-12-13-iphone14plus/README.md) list every caveat and show what each performance change bought; the [first run](Tests/Benchmarks/results/2026-12-12-iphone14plus/README.md) is kept for comparison. The find, filter and load-and-read rows include the [read cache](Tests/Benchmarks/results/2026-12-14-iphone14plus-read-cache/README.md) (2026-12-14, A/B against the build before it: reads 3 to 8% faster).
 
 **Choose Plugin.Maui.Realm** if you bind lists to MAUI controls and want them to update on their own, your data is a graph of objects, or you want encryption and full-text search without extra packages.
 **Choose sqlite-net** if you need Windows today, need joins, group by or hand-written SQL, want a file other tools can open, or have a large existing SQLite database.
