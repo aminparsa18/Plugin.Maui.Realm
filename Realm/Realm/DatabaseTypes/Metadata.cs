@@ -144,6 +144,76 @@ internal class Metadata
         return result;
     }
 
+    // Properties by the number the source generator gives each property of the model class (its position in the class).
+    // Filled on first use of each number, by name, so the class's own properties are matched to this Realm's schema
+    // whatever its order (migrations, hand-written schemas). Entries are immutable and the array is only ever replaced
+    // or written one reference at a time: a Metadata is shared with frozen Realms on other threads, and a lost update
+    // is resolved again on the next get.
+    private NumberedProperty?[] _numberedProperties = Array.Empty<NumberedProperty?>();
+
+    /// <summary>
+    /// Gets the property the model class numbers <paramref name="propertyNumber"/> (see
+    /// <see cref="ManagedAccessor"/>.GetValue(int, string)): its index and its read-cache slot.
+    /// </summary>
+    /// <exception cref="MissingMemberException">The Realm's schema has no property <paramref name="propertyName"/>.</exception>
+    internal NumberedProperty GetNumberedProperty(int propertyNumber, string propertyName)
+    {
+        var numbered = _numberedProperties;
+
+        // The name is the generated code's literal, so the same call site passes the same string: a reference check
+        // is enough, and a different name (a number from other generated code) is resolved by name instead.
+        if ((uint)propertyNumber < (uint)numbered.Length &&
+            numbered[propertyNumber] is { } result &&
+            ReferenceEquals(result.Name, propertyName))
+        {
+            return result;
+        }
+
+        return ResolveNumberedProperty(propertyNumber, propertyName);
+    }
+
+    private NumberedProperty ResolveNumberedProperty(int propertyNumber, string propertyName)
+    {
+        // Throws MissingMemberException, and caches nothing, when the schema lacks the property.
+        var index = GetPropertyIndex(propertyName, out var slot);
+        var result = new NumberedProperty(propertyName, index, slot);
+
+        if (propertyNumber >= 0)
+        {
+            var numbered = _numberedProperties;
+            if (propertyNumber >= numbered.Length)
+            {
+                var grown = new NumberedProperty?[Math.Max(propertyNumber + 1, numbered.Length * 2)];
+                Array.Copy(numbered, grown, numbered.Length);
+                grown[propertyNumber] = result;
+                _numberedProperties = grown;
+            }
+            else
+            {
+                numbered[propertyNumber] = result;
+            }
+        }
+
+        return result;
+    }
+
+    /// <summary>
+    /// A model property's index in this Realm's schema and its read-cache slot (-1 when the cache does not hold it).
+    /// </summary>
+    internal sealed class NumberedProperty
+    {
+        public readonly string Name;
+        public readonly IntPtr Index;
+        public readonly int Slot;
+
+        public NumberedProperty(string name, IntPtr index, int slot)
+        {
+            Name = name;
+            Index = index;
+            Slot = slot;
+        }
+    }
+
     public IntPtr GetPropertyIndex(string propertyName)
     {
         if (PropertyIndices.TryGetValue(propertyName, out var result))

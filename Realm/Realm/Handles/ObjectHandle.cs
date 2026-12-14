@@ -150,7 +150,22 @@ internal class ObjectHandle : NotifiableObjectHandleBase
         EnsureIsOpen();
 
         var propertyIndex = metadata.GetPropertyIndex(propertyName, out var slot);
+        return GetValue(propertyIndex, slot, metadata, realm);
+    }
 
+    /// <summary>
+    /// Gets a property by the number the model class gives it (see <see cref="Metadata.GetNumberedProperty"/>).
+    /// </summary>
+    public RealmValue GetValue(int propertyNumber, string propertyName, Metadata metadata, Realm realm)
+    {
+        EnsureIsOpen();
+
+        var property = metadata.GetNumberedProperty(propertyNumber, propertyName);
+        return GetValue(property.Index, property.Slot, metadata, realm);
+    }
+
+    private RealmValue GetValue(IntPtr propertyIndex, int slot, Metadata metadata, Realm realm)
+    {
         // The read cache (see ObjectReadCache): a row whose properties are read more than once is read in one native
         // call and served from the thread's cache while core's versioning counters for its table are unchanged. Only
         // on the owning thread (other threads go to native, which throws as before) or a frozen Realm, and not inside
@@ -216,8 +231,22 @@ internal class ObjectHandle : NotifiableObjectHandleBase
     {
         EnsureIsOpen();
 
-        var propertyIndex = metadata.GetPropertyIndex(propertyName);
+        SetValue(metadata.GetPropertyIndex(propertyName), propertyName, metadata, value, realm);
+    }
 
+    /// <summary>
+    /// Sets a property by the number the model class gives it (see <see cref="Metadata.GetNumberedProperty"/>).
+    /// </summary>
+    public void SetValue(int propertyNumber, string propertyName, Metadata metadata, in RealmValue value, Realm realm)
+    {
+        EnsureIsOpen();
+
+        SetValue(metadata.GetNumberedProperty(propertyNumber, propertyName).Index, propertyName, metadata, value, realm);
+    }
+
+    // propertyName is the name of the property at propertyIndex, for embedded objects and error messages.
+    private void SetValue(IntPtr propertyIndex, string propertyName, Metadata metadata, in RealmValue value, Realm realm)
+    {
         // We need to special-handle objects because they need to be managed before we can set them.
         if (value.Type == RealmValueType.Object)
         {
