@@ -66,7 +66,7 @@ adb pull /sdcard/Android/data/io.realm.mauibenchmarks/files/benchmarks/run1 ./ru
 
 Without `--headless` the app shows a small UI to pick a job and filter. `--job short` and `--job dry` are quick checks, not for publishing numbers.
 
-For first use in a fresh process, run `--headless --cold-start prepare` once, then each of `realm`, `realm-encrypted`, `sqlite-net`, `mds` several times, with `am force-stop` between runs. Each prints a `COLDSTART {...}` line and appends it to `benchmarks/cold-start/cold-start.jsonl`.
+For first use in a fresh process, run `--headless --cold-start prepare` once, then each of `realm`, `realm-encrypted`, `sqlite-net`, `mds` several times, with `am force-stop` between runs. Each prints a `COLDSTART {...}` line and appends it to `benchmarks/cold-start/cold-start.jsonl`. The Realm modes also split the first query into `query_build_ms` (expression tree), `query_translate_ms` (LINQ to native query), `query_run_ms` (Core evaluates the filter and sort), `query_materialize_ms` (`ToList`) and `query_read_ms` (reading the columns), which add up to `first_query_ms`, and time a second query of a different shape (`second_query_ms`, not in the total) to separate first-use cost from per-query cost.
 
 For stable numbers: charge the phone, disable battery saver, let it cool down, keep the screen on and the app in the foreground, and do not run anything else on it.
 

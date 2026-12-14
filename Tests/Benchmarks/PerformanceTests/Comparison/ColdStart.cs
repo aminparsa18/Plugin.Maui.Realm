@@ -80,10 +80,34 @@ namespace PerformanceTests.Comparison
             var check = Operations.Touch(realm.Find<RealmItem>(1)!);
             var find = Lap(clock);
 
-            check += Operations.Touch(realm.All<RealmItem>().Where(i => i.Priority >= 8 && i.IsDone == false).OrderByDescending(i => i.CreatedAt).ToList());
-            var query = Lap(clock);
+            // The first query in parts: build the expression tree and root results, translate it into a native query (IsValid does
+            // not evaluate it), run it (Count evaluates the query and the sort), materialize the objects, then read their columns.
+            var queryable = realm.All<RealmItem>().Where(i => i.Priority >= 8 && i.IsDone == false).OrderByDescending(i => i.CreatedAt);
+            var build = Lap(clock);
 
-            return Json(engine, open, find, query, check);
+            var results = queryable.AsRealmCollection();
+            check += results.IsValid ? 1 : 0;
+            var translate = Lap(clock);
+
+            check += results.Count;
+            var run = Lap(clock);
+
+            var list = results.ToList();
+            var materialize = Lap(clock);
+
+            check += Operations.Touch(list);
+            var read = Lap(clock);
+
+            var query = build + translate + run + materialize + read;
+
+            // A second query of a different shape, after the first: what is left is the per-query cost, not first-use warm-up.
+            // Not part of the total.
+            check += Operations.Touch(realm.All<RealmItem>().Where(i => i.Priority >= 7 && i.IsDone == true).OrderBy(i => i.CreatedAt).ToList());
+            var second = Lap(clock);
+
+            var ci = CultureInfo.InvariantCulture;
+            var parts = string.Create(ci, $",\"query_build_ms\":{build:F2},\"query_translate_ms\":{translate:F2},\"query_run_ms\":{run:F2},\"query_materialize_ms\":{materialize:F2},\"query_read_ms\":{read:F2},\"second_query_ms\":{second:F2}");
+            return Json(engine, open, find, query, check, parts);
         }
 
         private static string MeasureSqliteNet(string path)
@@ -123,10 +147,10 @@ namespace PerformanceTests.Comparison
             return elapsed;
         }
 
-        private static string Json(string engine, double open, double find, double query, long check)
+        private static string Json(string engine, double open, double find, double query, long check, string extra = "")
         {
             var ci = CultureInfo.InvariantCulture;
-            return string.Create(ci, $"{{\"engine\":\"{engine}\",\"rows\":{Rows},\"open_ms\":{open:F2},\"first_find_ms\":{find:F2},\"first_query_ms\":{query:F2},\"total_ms\":{open + find + query:F2},\"check\":{check}}}");
+            return string.Create(ci, $"{{\"engine\":\"{engine}\",\"rows\":{Rows},\"open_ms\":{open:F2},\"first_find_ms\":{find:F2},\"first_query_ms\":{query:F2},\"total_ms\":{open + find + query:F2},\"check\":{check}{extra}}}");
         }
     }
 }
