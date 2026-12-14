@@ -1,7 +1,6 @@
-<picture>
-    <source srcset="./media/logo-dark.svg" media="(prefers-color-scheme: dark)" alt="realm">
-    <img src="./media/logo.svg" alt="realm">
-</picture>
+<p align="center">
+    <img src="./media/banner.png" alt="Plugin.Maui.Realm" width="720">
+</p>
 
 # Plugin.Maui.Realm
 
