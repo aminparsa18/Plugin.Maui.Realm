@@ -78,6 +78,72 @@ internal class Metadata
 
     internal readonly record struct CreationProperty(string Name, IntPtr Index);
 
+    private Dictionary<string, (IntPtr Index, int Slot)>? _readProperties;
+    private IntPtr[]? _cachedPropertyIndices;
+
+    /// <summary>
+    /// Gets the indices of the persisted properties the read cache holds, in cache-slot order (see
+    /// <see cref="ObjectReadCache"/>).
+    /// </summary>
+    internal IntPtr[] CachedPropertyIndices
+    {
+        get
+        {
+            if (_cachedPropertyIndices is null)
+            {
+                BuildReadProperties();
+            }
+
+            return _cachedPropertyIndices!;
+        }
+    }
+
+    /// <summary>
+    /// Gets a property's index, and its slot in the read cache, or -1 when the cache does not hold it.
+    /// </summary>
+    public IntPtr GetPropertyIndex(string propertyName, out int cacheSlot)
+    {
+        if ((_readProperties ?? BuildReadProperties()).TryGetValue(propertyName, out var result))
+        {
+            cacheSlot = result.Slot;
+            return result.Index;
+        }
+
+        throw new MissingMemberException(Schema.Name, propertyName);
+    }
+
+    // The cache holds persisted primitive, string and RealmValue properties: not links, collections or backlinks,
+    // which are accessors already, and not byte[], which callers can change.
+    private Dictionary<string, (IntPtr Index, int Slot)> BuildReadProperties()
+    {
+        var result = new Dictionary<string, (IntPtr Index, int Slot)>(PropertyIndices.Count);
+        var cached = new List<IntPtr>();
+        foreach (var property in Schema)
+        {
+            if (!PropertyIndices.TryGetValue(property.Name, out var index))
+            {
+                continue;
+            }
+
+            var isCacheable = (property.Type & (PropertyType.Array | PropertyType.Set | PropertyType.Dictionary)) == 0 &&
+                              (property.Type & ~PropertyType.Flags) is PropertyType.Int or PropertyType.Bool or PropertyType.String
+                                  or PropertyType.Date or PropertyType.Float or PropertyType.Double or PropertyType.RealmValue
+                                  or PropertyType.ObjectId or PropertyType.Decimal or PropertyType.Guid;
+            var slot = -1;
+            if (isCacheable)
+            {
+                slot = cached.Count;
+                cached.Add(index);
+            }
+
+            result[property.Name] = (index, slot);
+        }
+
+        _cachedPropertyIndices = cached.ToArray();
+        _readProperties = result;
+        return result;
+    }
+
     public IntPtr GetPropertyIndex(string propertyName)
     {
         if (PropertyIndices.TryGetValue(propertyName, out var result))

@@ -28,7 +28,7 @@ using Xunit;
 namespace Realms.Tests.Database;
 
 /// <summary>
-/// Staleness tests for the per-object read cache: every test reads a property first (which fills the cache when
+/// Staleness tests for the read cache (ObjectReadCache): every test reads a property first (which fills the cache when
 /// there is one), changes the row through some path, and checks that the next read sees the change, or throws when
 /// the object is gone. They pass without a cache too; they exist to catch a missed invalidation.
 /// </summary>
@@ -722,6 +722,89 @@ public class ObjectReadCacheTests : RealmInstanceTest
 
         Assert.Equal(Enumerable.Range(1000, 200), objects.Select(o => o.Int));
         Assert.Equal(Enumerable.Range(0, 200).Select(i => $"s{i}!"), objects.Select(o => o.Str));
+    }
+
+    [Fact]
+    public void AlternatingReadsOfTwoObjects_StayCurrent()
+    {
+        var a = Seed(1);
+        var b = Seed(2);
+        for (var i = 0; i < 3; i++)
+        {
+            Assert.Equal(1 + (i * 10), a.Int);
+            Assert.Equal(2 + (i * 10), b.Int);
+            Assert.Equal(1 + (i * 10), a.Int);
+            Assert.Equal("s2", b.Str);
+            _realm.Write(() =>
+            {
+                a.Int += 10;
+                b.Int += 10;
+            });
+        }
+    }
+
+    [Fact]
+    public void ReadsAcrossMoreObjectsThanEntries_StayCurrent()
+    {
+        var objects = Enumerable.Range(1, 5).Select(i => Seed(i)).ToArray();
+        for (var round = 0; round < 3; round++)
+        {
+            foreach (var o in objects)
+            {
+                Assert.Equal((int)o.Id + (round * 100), o.Int);
+                Assert.Equal((int)o.Id + (round * 100), o.Int);
+            }
+
+            foreach (var o in objects.Reverse())
+            {
+                ReadAll(o);
+            }
+
+            _realm.Write(() =>
+            {
+                foreach (var o in objects)
+                {
+                    o.Int += 100;
+                }
+            });
+        }
+    }
+
+    [Fact]
+    public void SingleReadPerObject_ThenWrite_IsCurrent()
+    {
+        var a = Seed(1);
+        var b = Seed(2);
+        Assert.Equal(1, a.Int);
+        Assert.Equal(2, b.Int);
+        Assert.Equal("one", a.Str);
+
+        _realm.Write(() => a.Str = "changed");
+
+        Assert.Equal("changed", a.Str);
+        Assert.Equal("changed", a.Str);
+    }
+
+    [Fact]
+    public void ObjectsOfTwoRealmsOnOneThread_DoNotMix()
+    {
+        var a = Seed(1);
+        ReadAll(a);
+
+        var otherConfig = new RealmConfiguration(Guid.NewGuid().ToString());
+        var other = GetRealm(otherConfig);
+        var b = Seed(1, other);
+        other.Write(() => b.Int = 50);
+        ReadAll(b);
+
+        Assert.Equal(1, a.Int);
+        Assert.Equal(50, b.Int);
+        Assert.Equal(1, a.Int);
+
+        other.Dispose();
+        Assert.Throws<RealmClosedException>(() => _ = b.Int);
+        Assert.Equal(1, a.Int);
+        Assert.Equal("one", a.Str);
     }
 
     private static void ReadAll(CacheTestObject obj)

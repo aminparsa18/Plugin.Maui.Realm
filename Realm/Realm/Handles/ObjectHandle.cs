@@ -42,6 +42,9 @@ internal class ObjectHandle : NotifiableObjectHandleBase
         [DllImport(InteropConfig.DLL_NAME, EntryPoint = "object_get_value", CallingConvention = CallingConvention.Cdecl)]
         public static extern void get_value(ObjectHandle handle, IntPtr propertyIndex, out PrimitiveValue value, out NativeException ex);
 
+        [DllImport(InteropConfig.DLL_NAME, EntryPoint = "object_get_values", CallingConvention = CallingConvention.Cdecl)]
+        public static extern unsafe ulong get_values(ObjectHandle handle, IntPtr* propertyIndices, IntPtr count, PrimitiveValue* values, out ulong* versioningCounters, out NativeException ex);
+
         [DllImport(InteropConfig.DLL_NAME, EntryPoint = "object_set_value", CallingConvention = CallingConvention.Cdecl)]
         public static extern void set_value(ObjectHandle handle, IntPtr propertyIndex, PrimitiveValue value, out NativeException ex);
 
@@ -146,11 +149,46 @@ internal class ObjectHandle : NotifiableObjectHandleBase
     {
         EnsureIsOpen();
 
-        var propertyIndex = metadata.GetPropertyIndex(propertyName);
+        var propertyIndex = metadata.GetPropertyIndex(propertyName, out var slot);
+
+        // The read cache (see ObjectReadCache): a row whose properties are read more than once is read in one native
+        // call and served from the thread's cache while core's versioning counters for its table are unchanged. Only
+        // on the owning thread (other threads go to native, which throws as before) or a frozen Realm, and not inside
+        // a managed write transaction, where nearly every write moves the counters.
+        if (slot >= 0)
+        {
+            var readCache = ObjectReadCache.Current;
+            if ((realm.IsFrozen || (realm.OwnerReadCache == readCache && !realm.HasActiveTransaction)) &&
+                readCache.TryGet(this, metadata, slot, out var cachedValue, out var cachedString))
+            {
+                return cachedValue.Type == RealmValueType.String
+                    ? cachedString!
+                    : new RealmValue(cachedValue, realm, this, propertyIndex);
+            }
+        }
+
         NativeMethods.get_value(this, propertyIndex, out var result, out var nativeException);
         nativeException.ThrowIfNecessary();
 
         return new RealmValue(result, realm, this, propertyIndex);
+    }
+
+    /// <summary>
+    /// Reads the properties at <paramref name="propertyIndices"/> into <paramref name="values"/> in one native call
+    /// (object_get_values). String values point into the Realm file: copy them before the next call into the Realm.
+    /// </summary>
+    /// <returns>The current sum of the table's versioning counters; <paramref name="versioningCounters"/> points at them.</returns>
+    public unsafe ulong GetValues(IntPtr[] propertyIndices, PrimitiveValue[] values, out ulong* versioningCounters)
+    {
+        ulong token;
+        fixed (IntPtr* indicesPtr = propertyIndices)
+        fixed (PrimitiveValue* valuesPtr = values)
+        {
+            token = NativeMethods.get_values(this, indicesPtr, (IntPtr)propertyIndices.Length, valuesPtr, out versioningCounters, out var nativeException);
+            nativeException.ThrowIfNecessary();
+        }
+
+        return token;
     }
 
     public RealmSchema GetSchema()

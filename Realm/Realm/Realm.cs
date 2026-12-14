@@ -172,6 +172,19 @@ public class Realm : IDisposable
     internal readonly bool IsInMigration;
 
     /// <summary>
+    /// The read cache of the thread this instance was opened on (see <see cref="ObjectReadCache"/>). Comparing it with
+    /// <see cref="ObjectReadCache.Current"/> tells whether the caller is on that thread: unlike managed thread ids, which
+    /// are reused once a thread ends, this object is not reused while the instance holds it. Other threads do not use
+    /// the cache and go to native, which checks access as before.
+    /// </summary>
+    internal readonly ObjectReadCache OwnerReadCache = ObjectReadCache.Current;
+
+    /// <summary>
+    /// Gets a value indicating whether a write transaction started through this instance is open, without a native call.
+    /// </summary>
+    internal bool HasActiveTransaction => _activeTransaction is not null;
+
+    /// <summary>
     /// Gets an object encompassing the dynamic API for this Realm instance.
     /// </summary>
     /// <value>A <see cref="Dynamic"/> instance that wraps this Realm.</value>
@@ -338,6 +351,7 @@ public class Realm : IDisposable
         if (!IsClosed)
         {
             _activeTransaction?.Dispose();
+            ObjectReadCache.Clear();
             _state.RemoveRealm(this, closeOnEmpty: SharedRealmHandle.OwnsNativeRealm);
 
             _state = null!;

@@ -11,6 +11,14 @@ All notable changes to Plugin.Maui.Realm are documented in this file. The format
   model's properties were numeric (the switch expression took the arms' common type). Each value now keeps its type.
 
 ### Changed
+- Reading several properties of the same object makes one native call instead of one per property. The second read of
+  an object fills a small per-thread cache (the last two objects read) with all of its primitive, string and `RealmValue`
+  properties; later reads are served from it until the object's table is written to, the Realm advances or rolls back,
+  or the Realm is closed, which Realm Core's versioning counters track. The first read of an object still goes to native,
+  and the cache allocates nothing beyond the strings. On an iPhone 14 Plus, loading 10,000 objects and reading every
+  column went from 28.3 to 26.3 ms, `Find` and read from 2.7 to 2.5 µs, and filter, order and `ToList` from 4.1 to 3.8 ms
+  (A/B, see `Tests/Benchmarks/results/2026-12-14-iphone14plus-read-cache`). Writes are unchanged.
+- The native library has a new export (`object_get_values`) and a patched Realm Core (`Allocator::VersioningCounters`).
 - Faster `Add`, `Find`, `All<T>` and LINQ queries: the model's mapped class and property names are cached instead of being
   read with reflection on every call. On an iPhone 14 Plus, adding 10,000 objects in one transaction went from 90 to 60 ms
   and `Find` from 5.1 to 3.0 µs.
