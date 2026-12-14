@@ -22,7 +22,7 @@ using System.ComponentModel;
 namespace Realms;
 
 /// <summary>
-/// Prevents the Xamarin managed linker from removing the target.
+/// Prevents the managed linker (trimmer) from removing the target.
 /// </summary>
 [EditorBrowsable(EditorBrowsableState.Never)]
 [AttributeUsage(AttributeTargets.All, AllowMultiple = true)]

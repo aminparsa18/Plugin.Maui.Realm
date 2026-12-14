@@ -21,7 +21,7 @@ using System;
 namespace Realms.Native;
 
 /// <summary>
-/// Our own copy of MonoPInvokeCallbackAttribute to avoid the Xamarin.iOS dependency.
+/// Our own copy of MonoPInvokeCallbackAttribute, so the library does not depend on the platform assembly that defines it.
 /// </summary>
 [AttributeUsage(AttributeTargets.Method)]
 internal class MonoPInvokeCallbackAttribute : Attribute

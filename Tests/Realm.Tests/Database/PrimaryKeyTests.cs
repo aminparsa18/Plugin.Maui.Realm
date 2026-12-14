@@ -359,8 +359,7 @@ public class PrimaryKeyTests : RealmInstanceTest
             };
 
             // We're using .GetMethods and manually finding the type because .GetMethod with a type argument will use
-            // Type.IsAssignableFrom to determine if a candidate method is a match. Type.IsAssignableFrom is not implemented
-            // for nullable types in IL2CPP.
+            // Type.IsAssignableFrom to determine if a candidate method is a match.
             var genericMethod = typeof(Realm).GetMethods()
                 .Single(m => m.Name == nameof(Realm.Find) && m.GetParameters().Single().ParameterType == pkArgumentType);
             if (pkType == PKType.Int && primaryKeyValue != null)

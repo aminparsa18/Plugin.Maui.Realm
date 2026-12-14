@@ -903,8 +903,7 @@ internal class RealmResultsVisitor : ExpressionVisitor
             return true;
         }
 
-        // On .NET Core 2.1+ and Xamarin platforms, there's a built-in
-        // string.Contains overload that accepts comparison.
+        // .NET has a built-in string.Contains overload that accepts a comparison.
         stringArgumentIndex = 0;
         var parameters = method.GetParameters();
         return method.DeclaringType == typeof(string) &&
