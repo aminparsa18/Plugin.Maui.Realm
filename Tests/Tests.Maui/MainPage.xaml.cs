@@ -231,7 +231,9 @@ public partial class MainPage : ContentPage
     {
         const string resultPrefix = "--result=";
 
-        var result = args.Where(a => a != "--headless" && !a.StartsWith(resultPrefix, StringComparison.Ordinal)).ToList();
+        // "--" ends devicectl's own options (`devicectl device process launch ... io.realm.mauitests -- -class X`);
+        // without it devicectl reads single-dash xUnit options such as -class as its own. It is not an xUnit option.
+        var result = args.Where(a => a != "--headless" && a != "--" && !a.StartsWith(resultPrefix, StringComparison.Ordinal)).ToList();
 
         // Result files aren't supported by the in-app runner (see Realms.Tests.TestRunner); results go to the console.
         if (args.Any(a => a.StartsWith(resultPrefix, StringComparison.Ordinal)))
