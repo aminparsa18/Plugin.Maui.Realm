@@ -299,14 +299,14 @@ namespace Realms.Tests.Database
         {
             public int Id
             {
-                get => (int)GetValue("Id");
+                get => (int)GetValue(0, "Id");
                 set => SetValueUnique("Id", value);
             }
 
             public Realms.Tests.Database.OnManagedTestClass? RelatedObject
             {
-                get => (Realms.Tests.Database.OnManagedTestClass?)GetValue("RelatedObject");
-                set => SetValue("RelatedObject", value);
+                get => (Realms.Tests.Database.OnManagedTestClass?)GetValue(1, "RelatedObject");
+                set => SetValue(1, "RelatedObject", value);
             }
 
             private System.Collections.Generic.IList<Realms.Tests.Database.OnManagedTestClass> _relatedCollection = null!;

@@ -347,50 +347,50 @@ namespace SourceGeneratorAssemblyToProcess
         {
             public int Id
             {
-                get => (int)GetValue("Id");
+                get => (int)GetValue(0, "Id");
                 set => SetValueUnique("Id", value);
             }
 
             public string FullTextProp
             {
-                get => (string)GetValue("FullTextProp")!;
-                set => SetValue("FullTextProp", value);
+                get => (string)GetValue(1, "FullTextProp")!;
+                set => SetValue(1, "FullTextProp", value);
             }
 
             public string? NullableFullTextProp
             {
-                get => (string?)GetValue("NullableFullTextProp");
-                set => SetValue("NullableFullTextProp", value);
+                get => (string?)GetValue(2, "NullableFullTextProp");
+                set => SetValue(2, "NullableFullTextProp", value);
             }
 
             public int IntProp
             {
-                get => (int)GetValue("IntProp");
-                set => SetValue("IntProp", value);
+                get => (int)GetValue(3, "IntProp");
+                set => SetValue(3, "IntProp", value);
             }
 
             public System.Guid GuidProp
             {
-                get => (System.Guid)GetValue("GuidProp");
-                set => SetValue("GuidProp", value);
+                get => (System.Guid)GetValue(4, "GuidProp");
+                set => SetValue(4, "GuidProp", value);
             }
 
             public System.Guid GeneralGuidProp
             {
-                get => (System.Guid)GetValue("GeneralGuidProp");
-                set => SetValue("GeneralGuidProp", value);
+                get => (System.Guid)GetValue(5, "GeneralGuidProp");
+                set => SetValue(5, "GeneralGuidProp", value);
             }
 
             public Realms.RealmValue RealmValueProp
             {
-                get => (Realms.RealmValue)GetValue("RealmValueProp");
-                set => SetValue("RealmValueProp", value);
+                get => (Realms.RealmValue)GetValue(6, "RealmValueProp");
+                set => SetValue(6, "RealmValueProp", value);
             }
 
             public Realms.RealmValue GeneralRealmValueProp
             {
-                get => (Realms.RealmValue)GetValue("GeneralRealmValueProp");
-                set => SetValue("GeneralRealmValueProp", value);
+                get => (Realms.RealmValue)GetValue(7, "GeneralRealmValueProp");
+                set => SetValue(7, "GeneralRealmValueProp", value);
             }
         }
 

@@ -271,8 +271,8 @@ namespace Realms.Tests.Database
         {
             public string? StringValue
             {
-                get => (string?)GetValue("StringValue");
-                set => SetValue("StringValue", value);
+                get => (string?)GetValue(0, "StringValue");
+                set => SetValue(0, "StringValue", value);
             }
         }
 

@@ -358,50 +358,50 @@ namespace Realms.Tests.Database
         {
             public Realms.ObjectId Id
             {
-                get => (Realms.ObjectId)GetValue("Id");
+                get => (Realms.ObjectId)GetValue(0, "Id");
                 set => SetValueUnique("Id", value);
             }
 
             public string? StringFts
             {
-                get => (string?)GetValue("StringFts");
-                set => SetValue("StringFts", value);
+                get => (string?)GetValue(1, "StringFts");
+                set => SetValue(1, "StringFts", value);
             }
 
             public string? StringGeneral
             {
-                get => (string?)GetValue("StringGeneral");
-                set => SetValue("StringGeneral", value);
+                get => (string?)GetValue(2, "StringGeneral");
+                set => SetValue(2, "StringGeneral", value);
             }
 
             public string? StringDefault
             {
-                get => (string?)GetValue("StringDefault");
-                set => SetValue("StringDefault", value);
+                get => (string?)GetValue(3, "StringDefault");
+                set => SetValue(3, "StringDefault", value);
             }
 
             public string? StringNone
             {
-                get => (string?)GetValue("StringNone");
-                set => SetValue("StringNone", value);
+                get => (string?)GetValue(4, "StringNone");
+                set => SetValue(4, "StringNone", value);
             }
 
             public int IntGeneral
             {
-                get => (int)GetValue("IntGeneral");
-                set => SetValue("IntGeneral", value);
+                get => (int)GetValue(5, "IntGeneral");
+                set => SetValue(5, "IntGeneral", value);
             }
 
             public int IntDefault
             {
-                get => (int)GetValue("IntDefault");
-                set => SetValue("IntDefault", value);
+                get => (int)GetValue(6, "IntDefault");
+                set => SetValue(6, "IntDefault", value);
             }
 
             public int IntNone
             {
-                get => (int)GetValue("IntNone");
-                set => SetValue("IntNone", value);
+                get => (int)GetValue(7, "IntNone");
+                set => SetValue(7, "IntNone", value);
             }
         }
 

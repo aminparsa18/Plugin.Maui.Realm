@@ -281,14 +281,14 @@ namespace Realms.Tests.Database
         {
             public int IntValue
             {
-                get => (int)GetValue("IntValue");
-                set => SetValue("IntValue", value);
+                get => (int)GetValue(0, "IntValue");
+                set => SetValue(0, "IntValue", value);
             }
 
             public Realms.Tests.Database.Level3? Level3
             {
-                get => (Realms.Tests.Database.Level3?)GetValue("Level3");
-                set => SetValue("Level3", value);
+                get => (Realms.Tests.Database.Level3?)GetValue(1, "Level3");
+                set => SetValue(1, "Level3", value);
             }
         }
 

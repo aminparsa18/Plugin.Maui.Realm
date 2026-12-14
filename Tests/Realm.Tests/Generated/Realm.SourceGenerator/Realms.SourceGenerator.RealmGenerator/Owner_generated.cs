@@ -317,14 +317,14 @@ namespace Realms.Tests
         {
             public string? Name
             {
-                get => (string?)GetValue("Name");
-                set => SetValue("Name", value);
+                get => (string?)GetValue(0, "Name");
+                set => SetValue(0, "Name", value);
             }
 
             public Realms.Tests.Dog? TopDog
             {
-                get => (Realms.Tests.Dog?)GetValue("TopDog");
-                set => SetValue("TopDog", value);
+                get => (Realms.Tests.Dog?)GetValue(1, "TopDog");
+                set => SetValue(1, "TopDog", value);
             }
 
             private System.Collections.Generic.IList<Realms.Tests.Dog> _listOfDogs = null!;

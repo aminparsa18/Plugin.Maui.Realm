@@ -280,14 +280,14 @@ namespace Realms.Tests
         {
             public Realms.Tests.IntPropertyObject? StandaloneObject
             {
-                get => (Realms.Tests.IntPropertyObject?)GetValue("StandaloneObject");
-                set => SetValue("StandaloneObject", value);
+                get => (Realms.Tests.IntPropertyObject?)GetValue(0, "StandaloneObject");
+                set => SetValue(0, "StandaloneObject", value);
             }
 
             public Realms.Tests.EmbeddedIntPropertyObject? EmbeddedObject
             {
-                get => (Realms.Tests.EmbeddedIntPropertyObject?)GetValue("EmbeddedObject");
-                set => SetValue("EmbeddedObject", value);
+                get => (Realms.Tests.EmbeddedIntPropertyObject?)GetValue(1, "EmbeddedObject");
+                set => SetValue(1, "EmbeddedObject", value);
             }
         }
 

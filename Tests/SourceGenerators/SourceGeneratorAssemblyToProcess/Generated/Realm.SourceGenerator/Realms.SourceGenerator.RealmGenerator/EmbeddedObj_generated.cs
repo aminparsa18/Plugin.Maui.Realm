@@ -269,8 +269,8 @@ namespace SourceGeneratorPlayground
         {
             public int Id
             {
-                get => (int)GetValue("Id");
-                set => SetValue("Id", value);
+                get => (int)GetValue(0, "Id");
+                set => SetValue(0, "Id", value);
             }
         }
 

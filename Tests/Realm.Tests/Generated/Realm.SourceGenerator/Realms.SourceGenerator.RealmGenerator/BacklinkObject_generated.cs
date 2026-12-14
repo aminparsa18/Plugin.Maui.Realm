@@ -290,8 +290,8 @@ namespace Realms.Tests.Database
         {
             public string? BeforeBacklinks
             {
-                get => (string?)GetValue("BeforeBacklinks");
-                set => SetValue("BeforeBacklinks", value);
+                get => (string?)GetValue(0, "BeforeBacklinks");
+                set => SetValue(0, "BeforeBacklinks", value);
             }
 
             private System.Linq.IQueryable<Realms.Tests.Database.SomeClass> _links = null!;
@@ -310,8 +310,8 @@ namespace Realms.Tests.Database
 
             public string? AfterBacklinks
             {
-                get => (string?)GetValue("AfterBacklinks");
-                set => SetValue("AfterBacklinks", value);
+                get => (string?)GetValue(2, "AfterBacklinks");
+                set => SetValue(2, "AfterBacklinks", value);
             }
         }
 

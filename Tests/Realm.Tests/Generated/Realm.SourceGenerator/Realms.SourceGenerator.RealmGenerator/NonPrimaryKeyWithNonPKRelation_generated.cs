@@ -284,14 +284,14 @@ namespace Realms.Tests.Database
             {
                 public string? StringValue
                 {
-                    get => (string?)GetValue("StringValue");
-                    set => SetValue("StringValue", value);
+                    get => (string?)GetValue(0, "StringValue");
+                    set => SetValue(0, "StringValue", value);
                 }
 
                 public Realms.Tests.Database.AddOrUpdateTests.NonPrimaryKeyObject? OtherObject
                 {
-                    get => (Realms.Tests.Database.AddOrUpdateTests.NonPrimaryKeyObject?)GetValue("OtherObject");
-                    set => SetValue("OtherObject", value);
+                    get => (Realms.Tests.Database.AddOrUpdateTests.NonPrimaryKeyObject?)GetValue(1, "OtherObject");
+                    set => SetValue(1, "OtherObject", value);
                 }
             }
 

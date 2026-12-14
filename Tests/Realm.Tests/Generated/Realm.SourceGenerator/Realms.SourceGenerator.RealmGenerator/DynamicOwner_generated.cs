@@ -345,14 +345,14 @@ namespace Realms.Tests.Database
         {
             public string? Name
             {
-                get => (string?)GetValue("Name");
-                set => SetValue("Name", value);
+                get => (string?)GetValue(0, "Name");
+                set => SetValue(0, "Name", value);
             }
 
             public Realms.Tests.Database.DynamicDog? TopDog
             {
-                get => (Realms.Tests.Database.DynamicDog?)GetValue("TopDog");
-                set => SetValue("TopDog", value);
+                get => (Realms.Tests.Database.DynamicDog?)GetValue(1, "TopDog");
+                set => SetValue(1, "TopDog", value);
             }
 
             private System.Collections.Generic.IList<Realms.Tests.Database.DynamicDog> _dogs = null!;

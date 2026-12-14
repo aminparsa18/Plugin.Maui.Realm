@@ -280,14 +280,14 @@ namespace SourceGeneratorAssemblyToProcess
         {
             public int Id
             {
-                get => (int)GetValue("Id");
-                set => SetValue("Id", value);
+                get => (int)GetValue(0, "Id");
+                set => SetValue(0, "Id", value);
             }
 
             public OtherNamespace.OtherNamespaceObj? OtherNamespaceObj
             {
-                get => (OtherNamespace.OtherNamespaceObj?)GetValue("OtherNamespaceObj");
-                set => SetValue("OtherNamespaceObj", value);
+                get => (OtherNamespace.OtherNamespaceObj?)GetValue(1, "OtherNamespaceObj");
+                set => SetValue(1, "OtherNamespaceObj", value);
             }
         }
 

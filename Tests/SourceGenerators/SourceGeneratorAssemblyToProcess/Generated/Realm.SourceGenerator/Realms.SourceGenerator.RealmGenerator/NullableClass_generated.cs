@@ -456,38 +456,38 @@ namespace SourceGeneratorAssemblyToProcess
         {
             public int NonNullableInt
             {
-                get => (int)GetValue("NonNullableInt");
-                set => SetValue("NonNullableInt", value);
+                get => (int)GetValue(0, "NonNullableInt");
+                set => SetValue(0, "NonNullableInt", value);
             }
 
             public int? NullableInt
             {
-                get => (int?)GetValue("NullableInt");
-                set => SetValue("NullableInt", value);
+                get => (int?)GetValue(1, "NullableInt");
+                set => SetValue(1, "NullableInt", value);
             }
 
             public string NonNullableString
             {
-                get => (string)GetValue("NonNullableString")!;
-                set => SetValue("NonNullableString", value);
+                get => (string)GetValue(2, "NonNullableString")!;
+                set => SetValue(2, "NonNullableString", value);
             }
 
             public string? NullableString
             {
-                get => (string?)GetValue("NullableString");
-                set => SetValue("NullableString", value);
+                get => (string?)GetValue(3, "NullableString");
+                set => SetValue(3, "NullableString", value);
             }
 
             public byte[] NonNullableData
             {
-                get => (byte[])GetValue("NonNullableData")!;
-                set => SetValue("NonNullableData", value);
+                get => (byte[])GetValue(4, "NonNullableData")!;
+                set => SetValue(4, "NonNullableData", value);
             }
 
             public byte[]? NullableData
             {
-                get => (byte[]?)GetValue("NullableData");
-                set => SetValue("NullableData", value);
+                get => (byte[]?)GetValue(5, "NullableData");
+                set => SetValue(5, "NullableData", value);
             }
 
             private System.Collections.Generic.IList<int?> _collectionOfNullableInt = null!;
@@ -548,20 +548,20 @@ namespace SourceGeneratorAssemblyToProcess
 
             public Realms.RealmInteger<int> NonNullableRealmInt
             {
-                get => (Realms.RealmInteger<int>)GetValue("NonNullableRealmInt");
-                set => SetValue("NonNullableRealmInt", value);
+                get => (Realms.RealmInteger<int>)GetValue(10, "NonNullableRealmInt");
+                set => SetValue(10, "NonNullableRealmInt", value);
             }
 
             public Realms.RealmInteger<int>? NullableRealmInt
             {
-                get => (Realms.RealmInteger<int>?)GetValue("NullableRealmInt");
-                set => SetValue("NullableRealmInt", value);
+                get => (Realms.RealmInteger<int>?)GetValue(11, "NullableRealmInt");
+                set => SetValue(11, "NullableRealmInt", value);
             }
 
             public SourceGeneratorAssemblyToProcess.NullableClass? NullableObject
             {
-                get => (SourceGeneratorAssemblyToProcess.NullableClass?)GetValue("NullableObject");
-                set => SetValue("NullableObject", value);
+                get => (SourceGeneratorAssemblyToProcess.NullableClass?)GetValue(12, "NullableObject");
+                set => SetValue(12, "NullableObject", value);
             }
 
             private System.Collections.Generic.IList<SourceGeneratorAssemblyToProcess.NullableClass> _listNonNullabeObject = null!;
@@ -608,8 +608,8 @@ namespace SourceGeneratorAssemblyToProcess
 
             public Realms.RealmValue NonNullableRealmValue
             {
-                get => (Realms.RealmValue)GetValue("NonNullableRealmValue");
-                set => SetValue("NonNullableRealmValue", value);
+                get => (Realms.RealmValue)GetValue(16, "NonNullableRealmValue");
+                set => SetValue(16, "NonNullableRealmValue", value);
             }
 
             private System.Linq.IQueryable<SourceGeneratorAssemblyToProcess.NullableClass> _backlink = null!;

@@ -444,86 +444,86 @@ namespace Realms.Tests.Database
         {
             public long Id
             {
-                get => (long)GetValue("Id");
+                get => (long)GetValue(0, "Id");
                 set => SetValueUnique("Id", value);
             }
 
             public int Int
             {
-                get => (int)GetValue("Int");
-                set => SetValue("Int", value);
+                get => (int)GetValue(1, "Int");
+                set => SetValue(1, "Int", value);
             }
 
             public int? NullableInt
             {
-                get => (int?)GetValue("NullableInt");
-                set => SetValue("NullableInt", value);
+                get => (int?)GetValue(2, "NullableInt");
+                set => SetValue(2, "NullableInt", value);
             }
 
             public string? Str
             {
-                get => (string?)GetValue("Str");
-                set => SetValue("Str", value);
+                get => (string?)GetValue(3, "Str");
+                set => SetValue(3, "Str", value);
             }
 
             public string? Str2
             {
-                get => (string?)GetValue("Str2");
-                set => SetValue("Str2", value);
+                get => (string?)GetValue(4, "Str2");
+                set => SetValue(4, "Str2", value);
             }
 
             public double Dbl
             {
-                get => (double)GetValue("Dbl");
-                set => SetValue("Dbl", value);
+                get => (double)GetValue(5, "Dbl");
+                set => SetValue(5, "Dbl", value);
             }
 
             public decimal Dec
             {
-                get => (decimal)GetValue("Dec");
-                set => SetValue("Dec", value);
+                get => (decimal)GetValue(6, "Dec");
+                set => SetValue(6, "Dec", value);
             }
 
             public bool Flag
             {
-                get => (bool)GetValue("Flag");
-                set => SetValue("Flag", value);
+                get => (bool)GetValue(7, "Flag");
+                set => SetValue(7, "Flag", value);
             }
 
             public System.DateTimeOffset Date
             {
-                get => (System.DateTimeOffset)GetValue("Date");
-                set => SetValue("Date", value);
+                get => (System.DateTimeOffset)GetValue(8, "Date");
+                set => SetValue(8, "Date", value);
             }
 
             public Realms.RealmValue Mixed
             {
-                get => (Realms.RealmValue)GetValue("Mixed");
-                set => SetValue("Mixed", value);
+                get => (Realms.RealmValue)GetValue(9, "Mixed");
+                set => SetValue(9, "Mixed", value);
             }
 
             public Realms.RealmInteger<int> Counter
             {
-                get => (Realms.RealmInteger<int>)GetValue("Counter");
-                set => SetValue("Counter", value);
+                get => (Realms.RealmInteger<int>)GetValue(10, "Counter");
+                set => SetValue(10, "Counter", value);
             }
 
             public byte[]? Bytes
             {
-                get => (byte[]?)GetValue("Bytes");
-                set => SetValue("Bytes", value);
+                get => (byte[]?)GetValue(11, "Bytes");
+                set => SetValue(11, "Bytes", value);
             }
 
             public Realms.Tests.Database.CacheTestEmbedded? Child
             {
-                get => (Realms.Tests.Database.CacheTestEmbedded?)GetValue("Child");
-                set => SetValue("Child", value);
+                get => (Realms.Tests.Database.CacheTestEmbedded?)GetValue(12, "Child");
+                set => SetValue(12, "Child", value);
             }
 
             public Realms.Tests.Database.CacheTestTarget? Link
             {
-                get => (Realms.Tests.Database.CacheTestTarget?)GetValue("Link");
-                set => SetValue("Link", value);
+                get => (Realms.Tests.Database.CacheTestTarget?)GetValue(13, "Link");
+                set => SetValue(13, "Link", value);
             }
 
             private System.Collections.Generic.IList<int> _ints = null!;

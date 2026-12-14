@@ -756,14 +756,14 @@ namespace Realms.Tests
         {
             public Realms.ObjectId Id
             {
-                get => (Realms.ObjectId)GetValue("_id");
+                get => (Realms.ObjectId)GetValue(0, "_id");
                 set => SetValueUnique("_id", value);
             }
 
             public System.Guid GuidProperty
             {
-                get => (System.Guid)GetValue("GuidProperty");
-                set => SetValue("GuidProperty", value);
+                get => (System.Guid)GetValue(1, "GuidProperty");
+                set => SetValue(1, "GuidProperty", value);
             }
 
             private System.Collections.Generic.IList<char> _charList = null!;

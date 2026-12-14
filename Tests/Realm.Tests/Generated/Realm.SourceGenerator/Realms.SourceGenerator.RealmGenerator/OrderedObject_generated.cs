@@ -281,14 +281,14 @@ namespace Realms.Tests.Database
         {
             public int Order
             {
-                get => (int)GetValue("Order");
-                set => SetValue("Order", value);
+                get => (int)GetValue(0, "Order");
+                set => SetValue(0, "Order", value);
             }
 
             public bool IsPartOfResults
             {
-                get => (bool)GetValue("IsPartOfResults");
-                set => SetValue("IsPartOfResults", value);
+                get => (bool)GetValue(1, "IsPartOfResults");
+                set => SetValue(1, "IsPartOfResults", value);
             }
         }
 

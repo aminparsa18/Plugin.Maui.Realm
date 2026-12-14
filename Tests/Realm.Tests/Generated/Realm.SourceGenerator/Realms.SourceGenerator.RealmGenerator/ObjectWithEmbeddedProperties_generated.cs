@@ -313,20 +313,20 @@ namespace Realms.Tests
         {
             public Realms.ObjectId PrimaryKey
             {
-                get => (Realms.ObjectId)GetValue("_id");
+                get => (Realms.ObjectId)GetValue(0, "_id");
                 set => SetValueUnique("_id", value);
             }
 
             public Realms.Tests.EmbeddedAllTypesObject? AllTypesObject
             {
-                get => (Realms.Tests.EmbeddedAllTypesObject?)GetValue("AllTypesObject");
-                set => SetValue("AllTypesObject", value);
+                get => (Realms.Tests.EmbeddedAllTypesObject?)GetValue(1, "AllTypesObject");
+                set => SetValue(1, "AllTypesObject", value);
             }
 
             public Realms.Tests.EmbeddedLevel1? RecursiveObject
             {
-                get => (Realms.Tests.EmbeddedLevel1?)GetValue("RecursiveObject");
-                set => SetValue("RecursiveObject", value);
+                get => (Realms.Tests.EmbeddedLevel1?)GetValue(2, "RecursiveObject");
+                set => SetValue(2, "RecursiveObject", value);
             }
 
             private System.Collections.Generic.IList<Realms.Tests.EmbeddedAllTypesObject> _listOfAllTypesObjects = null!;

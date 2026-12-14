@@ -482,110 +482,110 @@ namespace Realms.Tests
         {
             public Realms.ObjectId Id
             {
-                get => (Realms.ObjectId)GetValue("_id");
+                get => (Realms.ObjectId)GetValue(0, "_id");
                 set => SetValueUnique("_id", value);
             }
 
             public char CharProperty
             {
-                get => (char)GetValue("CharProperty");
-                set => SetValue("CharProperty", value);
+                get => (char)GetValue(1, "CharProperty");
+                set => SetValue(1, "CharProperty", value);
             }
 
             public byte ByteProperty
             {
-                get => (byte)GetValue("ByteProperty");
-                set => SetValue("ByteProperty", value);
+                get => (byte)GetValue(2, "ByteProperty");
+                set => SetValue(2, "ByteProperty", value);
             }
 
             public short Int16Property
             {
-                get => (short)GetValue("Int16Property");
-                set => SetValue("Int16Property", value);
+                get => (short)GetValue(3, "Int16Property");
+                set => SetValue(3, "Int16Property", value);
             }
 
             public int Int32Property
             {
-                get => (int)GetValue("Int32Property");
-                set => SetValue("Int32Property", value);
+                get => (int)GetValue(4, "Int32Property");
+                set => SetValue(4, "Int32Property", value);
             }
 
             public long Int64Property
             {
-                get => (long)GetValue("Int64Property");
-                set => SetValue("Int64Property", value);
+                get => (long)GetValue(5, "Int64Property");
+                set => SetValue(5, "Int64Property", value);
             }
 
             public float FloatProperty
             {
-                get => (float)GetValue("FloatProperty");
-                set => SetValue("FloatProperty", value);
+                get => (float)GetValue(6, "FloatProperty");
+                set => SetValue(6, "FloatProperty", value);
             }
 
             public double DoubleProperty
             {
-                get => (double)GetValue("DoubleProperty");
-                set => SetValue("DoubleProperty", value);
+                get => (double)GetValue(7, "DoubleProperty");
+                set => SetValue(7, "DoubleProperty", value);
             }
 
             public bool BooleanProperty
             {
-                get => (bool)GetValue("BooleanProperty");
-                set => SetValue("BooleanProperty", value);
+                get => (bool)GetValue(8, "BooleanProperty");
+                set => SetValue(8, "BooleanProperty", value);
             }
 
             public System.DateTimeOffset DateTimeOffsetProperty
             {
-                get => (System.DateTimeOffset)GetValue("DateTimeOffsetProperty");
-                set => SetValue("DateTimeOffsetProperty", value);
+                get => (System.DateTimeOffset)GetValue(9, "DateTimeOffsetProperty");
+                set => SetValue(9, "DateTimeOffsetProperty", value);
             }
 
             public decimal DecimalProperty
             {
-                get => (decimal)GetValue("DecimalProperty");
-                set => SetValue("DecimalProperty", value);
+                get => (decimal)GetValue(10, "DecimalProperty");
+                set => SetValue(10, "DecimalProperty", value);
             }
 
             public Realms.ObjectId ObjectIdProperty
             {
-                get => (Realms.ObjectId)GetValue("ObjectIdProperty");
-                set => SetValue("ObjectIdProperty", value);
+                get => (Realms.ObjectId)GetValue(11, "ObjectIdProperty");
+                set => SetValue(11, "ObjectIdProperty", value);
             }
 
             public System.Guid GuidProperty
             {
-                get => (System.Guid)GetValue("GuidProperty");
-                set => SetValue("GuidProperty", value);
+                get => (System.Guid)GetValue(12, "GuidProperty");
+                set => SetValue(12, "GuidProperty", value);
             }
 
             public string? StringProperty
             {
-                get => (string?)GetValue("StringProperty");
-                set => SetValue("StringProperty", value);
+                get => (string?)GetValue(13, "StringProperty");
+                set => SetValue(13, "StringProperty", value);
             }
 
             public byte[]? ByteArrayProperty
             {
-                get => (byte[]?)GetValue("ByteArrayProperty");
-                set => SetValue("ByteArrayProperty", value);
+                get => (byte[]?)GetValue(14, "ByteArrayProperty");
+                set => SetValue(14, "ByteArrayProperty", value);
             }
 
             public Realms.RealmValue RealmValueProperty
             {
-                get => (Realms.RealmValue)GetValue("RealmValueProperty");
-                set => SetValue("RealmValueProperty", value);
+                get => (Realms.RealmValue)GetValue(15, "RealmValueProperty");
+                set => SetValue(15, "RealmValueProperty", value);
             }
 
             public Realms.Tests.IntPropertyObject? ObjectProperty
             {
-                get => (Realms.Tests.IntPropertyObject?)GetValue("ObjectProperty");
-                set => SetValue("ObjectProperty", value);
+                get => (Realms.Tests.IntPropertyObject?)GetValue(16, "ObjectProperty");
+                set => SetValue(16, "ObjectProperty", value);
             }
 
             public Realms.Tests.EmbeddedIntPropertyObject? EmbeddedObjectProperty
             {
-                get => (Realms.Tests.EmbeddedIntPropertyObject?)GetValue("EmbeddedObjectProperty");
-                set => SetValue("EmbeddedObjectProperty", value);
+                get => (Realms.Tests.EmbeddedIntPropertyObject?)GetValue(17, "EmbeddedObjectProperty");
+                set => SetValue(17, "EmbeddedObjectProperty", value);
             }
         }
 

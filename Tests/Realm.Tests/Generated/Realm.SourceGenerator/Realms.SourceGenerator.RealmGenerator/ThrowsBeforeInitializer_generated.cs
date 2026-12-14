@@ -271,7 +271,7 @@ namespace Realms.Tests.Database
         {
             public int Id
             {
-                get => (int)GetValue("Id");
+                get => (int)GetValue(0, "Id");
                 set => SetValueUnique("Id", value);
             }
         }

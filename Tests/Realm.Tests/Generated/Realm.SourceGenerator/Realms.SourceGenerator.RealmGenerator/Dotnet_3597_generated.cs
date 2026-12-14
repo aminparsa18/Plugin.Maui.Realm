@@ -295,14 +295,14 @@ namespace Realms.Tests.Database
         {
             public int IntProp
             {
-                get => (int)GetValue("IntProp");
-                set => SetValue("IntProp", value);
+                get => (int)GetValue(0, "IntProp");
+                set => SetValue(0, "IntProp", value);
             }
 
             public string FloatProp
             {
-                get => (string)GetValue("FloatProp")!;
-                set => SetValue("FloatProp", value);
+                get => (string)GetValue(1, "FloatProp")!;
+                set => SetValue(1, "FloatProp", value);
             }
 
             private System.Collections.Generic.IList<string> _floatList = null!;

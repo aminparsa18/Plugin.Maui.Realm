@@ -281,14 +281,14 @@ namespace SourceGeneratorPlayground
             {
                 public int Id
                 {
-                    get => (int)GetValue("Id");
-                    set => SetValue("Id", value);
+                    get => (int)GetValue(0, "Id");
+                    set => SetValue(0, "Id", value);
                 }
 
                 public SourceGeneratorPlayground.OuterClass.NestedClass? Link
                 {
-                    get => (SourceGeneratorPlayground.OuterClass.NestedClass?)GetValue("Link");
-                    set => SetValue("Link", value);
+                    get => (SourceGeneratorPlayground.OuterClass.NestedClass?)GetValue(1, "Link");
+                    set => SetValue(1, "Link", value);
                 }
             }
 

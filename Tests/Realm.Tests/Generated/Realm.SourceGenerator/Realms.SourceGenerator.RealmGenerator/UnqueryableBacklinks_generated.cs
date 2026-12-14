@@ -270,8 +270,8 @@ namespace Realms.Tests
         {
             public Realms.Tests.ClassWithUnqueryableMembers? Parent
             {
-                get => (Realms.Tests.ClassWithUnqueryableMembers?)GetValue("Parent");
-                set => SetValue("Parent", value);
+                get => (Realms.Tests.ClassWithUnqueryableMembers?)GetValue(0, "Parent");
+                set => SetValue(0, "Parent", value);
             }
         }
 

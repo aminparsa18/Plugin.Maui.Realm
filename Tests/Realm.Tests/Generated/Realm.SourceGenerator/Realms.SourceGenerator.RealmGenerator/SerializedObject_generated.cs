@@ -318,14 +318,14 @@ namespace Realms.Tests.Database
         {
             public int IntValue
             {
-                get => (int)GetValue("IntValue");
-                set => SetValue("IntValue", value);
+                get => (int)GetValue(0, "IntValue");
+                set => SetValue(0, "IntValue", value);
             }
 
             public string? Name
             {
-                get => (string?)GetValue("Name");
-                set => SetValue("Name", value);
+                get => (string?)GetValue(1, "Name");
+                set => SetValue(1, "Name", value);
             }
 
             private System.Collections.Generic.IDictionary<string, int> _dict = null!;

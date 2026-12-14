@@ -423,14 +423,14 @@ namespace Realms.Tests.Database
         {
             public System.Guid Id
             {
-                get => (System.Guid)GetValue("_id");
+                get => (System.Guid)GetValue(0, "_id");
                 set => SetValueUnique("_id", value);
             }
 
             public System.Guid RegularProperty
             {
-                get => (System.Guid)GetValue("RegularProperty");
-                set => SetValue("RegularProperty", value);
+                get => (System.Guid)GetValue(1, "RegularProperty");
+                set => SetValue(1, "RegularProperty", value);
             }
 
             private System.Collections.Generic.IList<System.Guid> _guidList = null!;
@@ -477,8 +477,8 @@ namespace Realms.Tests.Database
 
             public System.Guid? OptionalProperty
             {
-                get => (System.Guid?)GetValue("OptionalProperty");
-                set => SetValue("OptionalProperty", value);
+                get => (System.Guid?)GetValue(5, "OptionalProperty");
+                set => SetValue(5, "OptionalProperty", value);
             }
 
             private System.Collections.Generic.IList<System.Guid?> _optionalList = null!;
@@ -525,14 +525,14 @@ namespace Realms.Tests.Database
 
             public Realms.Tests.Database.GuidType? LinkProperty
             {
-                get => (Realms.Tests.Database.GuidType?)GetValue("LinkProperty");
-                set => SetValue("LinkProperty", value);
+                get => (Realms.Tests.Database.GuidType?)GetValue(9, "LinkProperty");
+                set => SetValue(9, "LinkProperty", value);
             }
 
             public Realms.RealmValue MixedProperty
             {
-                get => (Realms.RealmValue)GetValue("MixedProperty");
-                set => SetValue("MixedProperty", value);
+                get => (Realms.RealmValue)GetValue(10, "MixedProperty");
+                set => SetValue(10, "MixedProperty", value);
             }
 
             private System.Collections.Generic.IList<Realms.RealmValue> _mixedList = null!;
@@ -579,8 +579,8 @@ namespace Realms.Tests.Database
 
             public Realms.Tests.Database.EmbeddedGuidType? EmbeddedProperty
             {
-                get => (Realms.Tests.Database.EmbeddedGuidType?)GetValue("EmbeddedProperty");
-                set => SetValue("EmbeddedProperty", value);
+                get => (Realms.Tests.Database.EmbeddedGuidType?)GetValue(14, "EmbeddedProperty");
+                set => SetValue(14, "EmbeddedProperty", value);
             }
         }
 

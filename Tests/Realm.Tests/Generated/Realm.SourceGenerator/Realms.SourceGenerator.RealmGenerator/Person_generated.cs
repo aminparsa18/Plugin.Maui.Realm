@@ -417,74 +417,74 @@ namespace Realms.Tests.Database
         {
             public string? FirstName
             {
-                get => (string?)GetValue("FirstName");
-                set => SetValue("FirstName", value);
+                get => (string?)GetValue(0, "FirstName");
+                set => SetValue(0, "FirstName", value);
             }
 
             public string? LastName
             {
-                get => (string?)GetValue("LastName");
-                set => SetValue("LastName", value);
+                get => (string?)GetValue(1, "LastName");
+                set => SetValue(1, "LastName", value);
             }
 
             public float Score
             {
-                get => (float)GetValue("Score");
-                set => SetValue("Score", value);
+                get => (float)GetValue(2, "Score");
+                set => SetValue(2, "Score", value);
             }
 
             public double Latitude
             {
-                get => (double)GetValue("Latitude");
-                set => SetValue("Latitude", value);
+                get => (double)GetValue(3, "Latitude");
+                set => SetValue(3, "Latitude", value);
             }
 
             public double Longitude
             {
-                get => (double)GetValue("Longitude");
-                set => SetValue("Longitude", value);
+                get => (double)GetValue(4, "Longitude");
+                set => SetValue(4, "Longitude", value);
             }
 
             public long Salary
             {
-                get => (long)GetValue("Salary");
-                set => SetValue("Salary", value);
+                get => (long)GetValue(5, "Salary");
+                set => SetValue(5, "Salary", value);
             }
 
             public bool? IsAmbivalent
             {
-                get => (bool?)GetValue("IsAmbivalent");
-                set => SetValue("IsAmbivalent", value);
+                get => (bool?)GetValue(6, "IsAmbivalent");
+                set => SetValue(6, "IsAmbivalent", value);
             }
 
             public System.DateTimeOffset Birthday
             {
-                get => (System.DateTimeOffset)GetValue("Birthday");
-                set => SetValue("Birthday", value);
+                get => (System.DateTimeOffset)GetValue(7, "Birthday");
+                set => SetValue(7, "Birthday", value);
             }
 
             public byte[]? PublicCertificateBytes
             {
-                get => (byte[]?)GetValue("PublicCertificateBytes");
-                set => SetValue("PublicCertificateBytes", value);
+                get => (byte[]?)GetValue(8, "PublicCertificateBytes");
+                set => SetValue(8, "PublicCertificateBytes", value);
             }
 
             public string? OptionalAddress
             {
-                get => (string?)GetValue("OptionalAddress");
-                set => SetValue("OptionalAddress", value);
+                get => (string?)GetValue(9, "OptionalAddress");
+                set => SetValue(9, "OptionalAddress", value);
             }
 
             public string? Email_
             {
-                get => (string?)GetValue("Email");
-                set => SetValue("Email", value);
+                get => (string?)GetValue(10, "Email");
+                set => SetValue(10, "Email", value);
             }
 
             public bool IsInteresting
             {
-                get => (bool)GetValue("IsInteresting");
-                set => SetValue("IsInteresting", value);
+                get => (bool)GetValue(11, "IsInteresting");
+                set => SetValue(11, "IsInteresting", value);
             }
 
             private System.Collections.Generic.IList<Realms.Tests.Database.Person> _friends = null!;

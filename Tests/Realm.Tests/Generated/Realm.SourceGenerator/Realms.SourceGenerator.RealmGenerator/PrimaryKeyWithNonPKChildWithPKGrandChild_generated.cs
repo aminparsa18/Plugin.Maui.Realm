@@ -297,20 +297,20 @@ namespace Realms.Tests.Database
             {
                 public long Id
                 {
-                    get => (long)GetValue("Id");
+                    get => (long)GetValue(0, "Id");
                     set => SetValueUnique("Id", value);
                 }
 
                 public string? StringValue
                 {
-                    get => (string?)GetValue("StringValue");
-                    set => SetValue("StringValue", value);
+                    get => (string?)GetValue(1, "StringValue");
+                    set => SetValue(1, "StringValue", value);
                 }
 
                 public Realms.Tests.Database.AddOrUpdateTests.NonPrimaryKeyWithPKRelation? NonPKChild
                 {
-                    get => (Realms.Tests.Database.AddOrUpdateTests.NonPrimaryKeyWithPKRelation?)GetValue("NonPKChild");
-                    set => SetValue("NonPKChild", value);
+                    get => (Realms.Tests.Database.AddOrUpdateTests.NonPrimaryKeyWithPKRelation?)GetValue(2, "NonPKChild");
+                    set => SetValue(2, "NonPKChild", value);
                 }
             }
 

@@ -286,14 +286,14 @@ namespace SourceGeneratorPlayground
         {
             public System.Guid Id
             {
-                get => (System.Guid)GetValue("Id");
+                get => (System.Guid)GetValue(0, "Id");
                 set => SetValueUnique("Id", value);
             }
 
             public string? Name
             {
-                get => (string?)GetValue("Name");
-                set => SetValue("Name", value);
+                get => (string?)GetValue(1, "Name");
+                set => SetValue(1, "Name", value);
             }
 
             private System.Linq.IQueryable<SourceGeneratorPlayground.Dog> _dogs = null!;

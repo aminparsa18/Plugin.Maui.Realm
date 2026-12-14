@@ -306,14 +306,14 @@ namespace Realms.Tests
         {
             public Realms.ObjectId Id
             {
-                get => (Realms.ObjectId)GetValue("_id");
+                get => (Realms.ObjectId)GetValue(0, "_id");
                 set => SetValueUnique("_id", value);
             }
 
             public string? Name
             {
-                get => (string?)GetValue("Name");
-                set => SetValue("Name", value);
+                get => (string?)GetValue(1, "Name");
+                set => SetValue(1, "Name", value);
             }
 
             private System.Linq.IQueryable<Realms.Tests.User> _owners = null!;

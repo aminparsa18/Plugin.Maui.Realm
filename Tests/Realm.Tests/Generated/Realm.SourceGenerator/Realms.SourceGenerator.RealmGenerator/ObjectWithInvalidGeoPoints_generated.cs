@@ -292,20 +292,20 @@ namespace Realms.Tests.Database
             {
                 public Realms.Tests.Database.GeospatialTests.CoordinatesEmbeddedObject? CoordinatesEmbedded
                 {
-                    get => (Realms.Tests.Database.GeospatialTests.CoordinatesEmbeddedObject?)GetValue("CoordinatesEmbedded");
-                    set => SetValue("CoordinatesEmbedded", value);
+                    get => (Realms.Tests.Database.GeospatialTests.CoordinatesEmbeddedObject?)GetValue(0, "CoordinatesEmbedded");
+                    set => SetValue(0, "CoordinatesEmbedded", value);
                 }
 
                 public Realms.Tests.Database.GeospatialTests.TypeEmbeddedObject? TypeEmbedded
                 {
-                    get => (Realms.Tests.Database.GeospatialTests.TypeEmbeddedObject?)GetValue("TypeEmbedded");
-                    set => SetValue("TypeEmbedded", value);
+                    get => (Realms.Tests.Database.GeospatialTests.TypeEmbeddedObject?)GetValue(1, "TypeEmbedded");
+                    set => SetValue(1, "TypeEmbedded", value);
                 }
 
                 public Realms.Tests.Database.GeospatialTests.TopLevelGeoPoint? TopLevelGeoPoint
                 {
-                    get => (Realms.Tests.Database.GeospatialTests.TopLevelGeoPoint?)GetValue("TopLevelGeoPoint");
-                    set => SetValue("TopLevelGeoPoint", value);
+                    get => (Realms.Tests.Database.GeospatialTests.TopLevelGeoPoint?)GetValue(2, "TopLevelGeoPoint");
+                    set => SetValue(2, "TopLevelGeoPoint", value);
                 }
             }
 

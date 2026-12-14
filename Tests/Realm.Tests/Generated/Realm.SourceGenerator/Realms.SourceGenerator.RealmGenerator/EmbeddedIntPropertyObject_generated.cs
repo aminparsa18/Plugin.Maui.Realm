@@ -270,8 +270,8 @@ namespace Realms.Tests
         {
             public int Int
             {
-                get => (int)GetValue("Int");
-                set => SetValue("Int", value);
+                get => (int)GetValue(0, "Int");
+                set => SetValue(0, "Int", value);
             }
         }
 

@@ -262,8 +262,8 @@ namespace SourceGeneratorAssemblyToProcess
         {
             public string Id
             {
-                get => (string)GetValue("Id")!;
-                set => SetValue("Id", value);
+                get => (string)GetValue(0, "Id")!;
+                set => SetValue(0, "Id", value);
             }
         }
 

@@ -282,14 +282,14 @@ namespace Realms.Tests.Database
         {
             public System.DateTimeOffset CompletionDate
             {
-                get => (System.DateTimeOffset)GetValue("CompletionDate");
-                set => SetValue("CompletionDate", value);
+                get => (System.DateTimeOffset)GetValue(0, "CompletionDate");
+                set => SetValue(0, "CompletionDate", value);
             }
 
             public string? Remarks
             {
-                get => (string?)GetValue("Remarks");
-                set => SetValue("Remarks", value);
+                get => (string?)GetValue(1, "Remarks");
+                set => SetValue(1, "Remarks", value);
             }
         }
 

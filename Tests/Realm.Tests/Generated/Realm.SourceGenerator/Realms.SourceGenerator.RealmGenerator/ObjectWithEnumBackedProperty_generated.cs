@@ -267,8 +267,8 @@ namespace Realms.Tests.Database
         {
             public int StatusRaw
             {
-                get => (int)GetValue("StatusRaw");
-                set => SetValue("StatusRaw", value);
+                get => (int)GetValue(0, "StatusRaw");
+                set => SetValue(0, "StatusRaw", value);
             }
         }
 

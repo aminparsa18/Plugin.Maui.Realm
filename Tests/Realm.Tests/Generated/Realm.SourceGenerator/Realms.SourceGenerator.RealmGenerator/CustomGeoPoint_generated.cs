@@ -304,8 +304,8 @@ namespace Realms.Tests.Database
 
                 public string Type
                 {
-                    get => (string)GetValue("type")!;
-                    set => SetValue("type", value);
+                    get => (string)GetValue(1, "type")!;
+                    set => SetValue(1, "type", value);
                 }
             }
 

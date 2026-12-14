@@ -295,14 +295,14 @@ namespace Realms.Tests.Database
         {
             public string? Value
             {
-                get => (string?)GetValue("Value");
-                set => SetValue("Value", value);
+                get => (string?)GetValue(0, "Value");
+                set => SetValue(0, "Value", value);
             }
 
             public Realms.Tests.Database.ObjectEmbedded? Link
             {
-                get => (Realms.Tests.Database.ObjectEmbedded?)GetValue("Link");
-                set => SetValue("Link", value);
+                get => (Realms.Tests.Database.ObjectEmbedded?)GetValue(1, "Link");
+                set => SetValue(1, "Link", value);
             }
 
             private System.Collections.Generic.IList<Realms.Tests.Database.ObjectEmbedded> _list = null!;

@@ -270,8 +270,8 @@ namespace Realms.Tests.Database
         {
             public Realms.Tests.IntPropertyObject? C
             {
-                get => (Realms.Tests.IntPropertyObject?)GetValue("C");
-                set => SetValue("C", value);
+                get => (Realms.Tests.IntPropertyObject?)GetValue(0, "C");
+                set => SetValue(0, "C", value);
             }
         }
 

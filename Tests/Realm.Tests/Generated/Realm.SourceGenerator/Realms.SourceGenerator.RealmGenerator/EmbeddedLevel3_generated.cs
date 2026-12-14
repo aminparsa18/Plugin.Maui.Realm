@@ -273,8 +273,8 @@ namespace Realms.Tests
         {
             public string? String
             {
-                get => (string?)GetValue("String");
-                set => SetValue("String", value);
+                get => (string?)GetValue(0, "String");
+                set => SetValue(0, "String", value);
             }
         }
 

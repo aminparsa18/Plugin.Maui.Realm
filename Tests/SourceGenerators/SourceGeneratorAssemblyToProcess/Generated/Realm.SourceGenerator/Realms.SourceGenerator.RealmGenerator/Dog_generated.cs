@@ -279,14 +279,14 @@ namespace SourceGeneratorPlayground
         {
             public string? Name
             {
-                get => (string?)GetValue("Name");
-                set => SetValue("Name", value);
+                get => (string?)GetValue(0, "Name");
+                set => SetValue(0, "Name", value);
             }
 
             public SourceGeneratorPlayground.Person? Owner
             {
-                get => (SourceGeneratorPlayground.Person?)GetValue("Owner");
-                set => SetValue("Owner", value);
+                get => (SourceGeneratorPlayground.Person?)GetValue(1, "Owner");
+                set => SetValue(1, "Owner", value);
             }
         }
 

@@ -845,8 +845,13 @@ private class {_unmanagedAccessorClassName} : Realms.UnmanagedAccessor, {_access
     {
         var propertiesBuilder = new StringBuilder();
 
+        // Each property's number is its position in the class. Gets and sets pass it with the name, and the runtime
+        // finds the property through an array instead of by name (see ManagedAccessor.GetValue(int, string)).
+        var propertyNumber = -1;
+
         foreach (var property in _classInfo.Properties)
         {
+            propertyNumber++;
             var (type, internalType, needsNullForgiving) = property.TypeInfo.GetCorrectlyAnnotatedTypeName(property.IsRequired);
             var name = property.Name;
             var stringName = property.MapTo ?? name;
@@ -892,10 +897,12 @@ public {type} {name}
             {
                 var forceNotNullable = type is "string" or "byte[]" ? "!" : string.Empty;
 
-                var getterString = $@"get => ({type})GetValue(""{stringName}""){forceNotNullable};";
+                var getterString = $@"get => ({type})GetValue({propertyNumber}, ""{stringName}""){forceNotNullable};";
 
-                var setterMethod = property.IsPrimaryKey ? "SetValueUnique" : "SetValue";
-                var setterString = $@"set => {setterMethod}(""{stringName}"", value);";
+                // The primary key is only set when an object is added, so it keeps the by-name check of SetValueUnique.
+                var setterString = property.IsPrimaryKey
+                    ? $@"set => SetValueUnique(""{stringName}"", value);"
+                    : $@"set => SetValue({propertyNumber}, ""{stringName}"", value);";
 
                 propertiesBuilder.AppendLine(@$"public {type} {name}
 {{

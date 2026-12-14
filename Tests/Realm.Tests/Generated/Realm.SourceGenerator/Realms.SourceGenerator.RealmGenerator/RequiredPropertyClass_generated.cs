@@ -264,8 +264,8 @@ namespace Realms.Tests.Database
         {
             public string FooRequired
             {
-                get => (string)GetValue("FooRequired")!;
-                set => SetValue("FooRequired", value);
+                get => (string)GetValue(0, "FooRequired")!;
+                set => SetValue(0, "FooRequired", value);
             }
         }
 

@@ -810,218 +810,218 @@ namespace SourceGeneratorAssemblyToProcess
         {
             public char CharProperty
             {
-                get => (char)GetValue("CharProperty");
-                set => SetValue("CharProperty", value);
+                get => (char)GetValue(0, "CharProperty");
+                set => SetValue(0, "CharProperty", value);
             }
 
             public byte ByteProperty
             {
-                get => (byte)GetValue("ByteProperty");
-                set => SetValue("ByteProperty", value);
+                get => (byte)GetValue(1, "ByteProperty");
+                set => SetValue(1, "ByteProperty", value);
             }
 
             public short Int16Property
             {
-                get => (short)GetValue("Int16Property");
-                set => SetValue("Int16Property", value);
+                get => (short)GetValue(2, "Int16Property");
+                set => SetValue(2, "Int16Property", value);
             }
 
             public int Int32Property
             {
-                get => (int)GetValue("Int32Property");
-                set => SetValue("Int32Property", value);
+                get => (int)GetValue(3, "Int32Property");
+                set => SetValue(3, "Int32Property", value);
             }
 
             public long Int64Property
             {
-                get => (long)GetValue("Int64Property");
-                set => SetValue("Int64Property", value);
+                get => (long)GetValue(4, "Int64Property");
+                set => SetValue(4, "Int64Property", value);
             }
 
             public float SingleProperty
             {
-                get => (float)GetValue("SingleProperty");
-                set => SetValue("SingleProperty", value);
+                get => (float)GetValue(5, "SingleProperty");
+                set => SetValue(5, "SingleProperty", value);
             }
 
             public double DoubleProperty
             {
-                get => (double)GetValue("DoubleProperty");
-                set => SetValue("DoubleProperty", value);
+                get => (double)GetValue(6, "DoubleProperty");
+                set => SetValue(6, "DoubleProperty", value);
             }
 
             public bool BooleanProperty
             {
-                get => (bool)GetValue("BooleanProperty");
-                set => SetValue("BooleanProperty", value);
+                get => (bool)GetValue(7, "BooleanProperty");
+                set => SetValue(7, "BooleanProperty", value);
             }
 
             public System.DateTimeOffset DateTimeOffsetProperty
             {
-                get => (System.DateTimeOffset)GetValue("DateTimeOffsetProperty");
-                set => SetValue("DateTimeOffsetProperty", value);
+                get => (System.DateTimeOffset)GetValue(8, "DateTimeOffsetProperty");
+                set => SetValue(8, "DateTimeOffsetProperty", value);
             }
 
             public decimal DecimalProperty
             {
-                get => (decimal)GetValue("DecimalProperty");
-                set => SetValue("DecimalProperty", value);
+                get => (decimal)GetValue(9, "DecimalProperty");
+                set => SetValue(9, "DecimalProperty", value);
             }
 
             public decimal Decimal128Property
             {
-                get => (decimal)GetValue("Decimal128Property");
-                set => SetValue("Decimal128Property", value);
+                get => (decimal)GetValue(10, "Decimal128Property");
+                set => SetValue(10, "Decimal128Property", value);
             }
 
             public Realms.ObjectId ObjectIdProperty
             {
-                get => (Realms.ObjectId)GetValue("ObjectIdProperty");
-                set => SetValue("ObjectIdProperty", value);
+                get => (Realms.ObjectId)GetValue(11, "ObjectIdProperty");
+                set => SetValue(11, "ObjectIdProperty", value);
             }
 
             public System.Guid GuidProperty
             {
-                get => (System.Guid)GetValue("GuidProperty");
-                set => SetValue("GuidProperty", value);
+                get => (System.Guid)GetValue(12, "GuidProperty");
+                set => SetValue(12, "GuidProperty", value);
             }
 
             public string RequiredStringProperty
             {
-                get => (string)GetValue("RequiredStringProperty")!;
-                set => SetValue("RequiredStringProperty", value);
+                get => (string)GetValue(13, "RequiredStringProperty")!;
+                set => SetValue(13, "RequiredStringProperty", value);
             }
 
             public string? StringProperty
             {
-                get => (string?)GetValue("StringProperty");
-                set => SetValue("StringProperty", value);
+                get => (string?)GetValue(14, "StringProperty");
+                set => SetValue(14, "StringProperty", value);
             }
 
             public byte[] RequiredByteArrayProperty
             {
-                get => (byte[])GetValue("RequiredByteArrayProperty")!;
-                set => SetValue("RequiredByteArrayProperty", value);
+                get => (byte[])GetValue(15, "RequiredByteArrayProperty")!;
+                set => SetValue(15, "RequiredByteArrayProperty", value);
             }
 
             public byte[]? ByteArrayProperty
             {
-                get => (byte[]?)GetValue("ByteArrayProperty");
-                set => SetValue("ByteArrayProperty", value);
+                get => (byte[]?)GetValue(16, "ByteArrayProperty");
+                set => SetValue(16, "ByteArrayProperty", value);
             }
 
             public char? NullableCharProperty
             {
-                get => (char?)GetValue("NullableCharProperty");
-                set => SetValue("NullableCharProperty", value);
+                get => (char?)GetValue(17, "NullableCharProperty");
+                set => SetValue(17, "NullableCharProperty", value);
             }
 
             public byte? NullableByteProperty
             {
-                get => (byte?)GetValue("NullableByteProperty");
-                set => SetValue("NullableByteProperty", value);
+                get => (byte?)GetValue(18, "NullableByteProperty");
+                set => SetValue(18, "NullableByteProperty", value);
             }
 
             public short? NullableInt16Property
             {
-                get => (short?)GetValue("NullableInt16Property");
-                set => SetValue("NullableInt16Property", value);
+                get => (short?)GetValue(19, "NullableInt16Property");
+                set => SetValue(19, "NullableInt16Property", value);
             }
 
             public int? NullableInt32Property
             {
-                get => (int?)GetValue("NullableInt32Property");
-                set => SetValue("NullableInt32Property", value);
+                get => (int?)GetValue(20, "NullableInt32Property");
+                set => SetValue(20, "NullableInt32Property", value);
             }
 
             public long? NullableInt64Property
             {
-                get => (long?)GetValue("NullableInt64Property");
-                set => SetValue("NullableInt64Property", value);
+                get => (long?)GetValue(21, "NullableInt64Property");
+                set => SetValue(21, "NullableInt64Property", value);
             }
 
             public float? NullableSingleProperty
             {
-                get => (float?)GetValue("NullableSingleProperty");
-                set => SetValue("NullableSingleProperty", value);
+                get => (float?)GetValue(22, "NullableSingleProperty");
+                set => SetValue(22, "NullableSingleProperty", value);
             }
 
             public double? NullableDoubleProperty
             {
-                get => (double?)GetValue("NullableDoubleProperty");
-                set => SetValue("NullableDoubleProperty", value);
+                get => (double?)GetValue(23, "NullableDoubleProperty");
+                set => SetValue(23, "NullableDoubleProperty", value);
             }
 
             public bool? NullableBooleanProperty
             {
-                get => (bool?)GetValue("NullableBooleanProperty");
-                set => SetValue("NullableBooleanProperty", value);
+                get => (bool?)GetValue(24, "NullableBooleanProperty");
+                set => SetValue(24, "NullableBooleanProperty", value);
             }
 
             public System.DateTimeOffset? NullableDateTimeOffsetProperty
             {
-                get => (System.DateTimeOffset?)GetValue("NullableDateTimeOffsetProperty");
-                set => SetValue("NullableDateTimeOffsetProperty", value);
+                get => (System.DateTimeOffset?)GetValue(25, "NullableDateTimeOffsetProperty");
+                set => SetValue(25, "NullableDateTimeOffsetProperty", value);
             }
 
             public decimal? NullableDecimalProperty
             {
-                get => (decimal?)GetValue("NullableDecimalProperty");
-                set => SetValue("NullableDecimalProperty", value);
+                get => (decimal?)GetValue(26, "NullableDecimalProperty");
+                set => SetValue(26, "NullableDecimalProperty", value);
             }
 
             public decimal? NullableDecimal128Property
             {
-                get => (decimal?)GetValue("NullableDecimal128Property");
-                set => SetValue("NullableDecimal128Property", value);
+                get => (decimal?)GetValue(27, "NullableDecimal128Property");
+                set => SetValue(27, "NullableDecimal128Property", value);
             }
 
             public Realms.ObjectId? NullableObjectIdProperty
             {
-                get => (Realms.ObjectId?)GetValue("NullableObjectIdProperty");
-                set => SetValue("NullableObjectIdProperty", value);
+                get => (Realms.ObjectId?)GetValue(28, "NullableObjectIdProperty");
+                set => SetValue(28, "NullableObjectIdProperty", value);
             }
 
             public System.Guid? NullableGuidProperty
             {
-                get => (System.Guid?)GetValue("NullableGuidProperty");
-                set => SetValue("NullableGuidProperty", value);
+                get => (System.Guid?)GetValue(29, "NullableGuidProperty");
+                set => SetValue(29, "NullableGuidProperty", value);
             }
 
             public Realms.RealmInteger<byte> ByteCounterProperty
             {
-                get => (Realms.RealmInteger<byte>)GetValue("ByteCounterProperty");
-                set => SetValue("ByteCounterProperty", value);
+                get => (Realms.RealmInteger<byte>)GetValue(30, "ByteCounterProperty");
+                set => SetValue(30, "ByteCounterProperty", value);
             }
 
             public Realms.RealmInteger<short> Int16CounterProperty
             {
-                get => (Realms.RealmInteger<short>)GetValue("Int16CounterProperty");
-                set => SetValue("Int16CounterProperty", value);
+                get => (Realms.RealmInteger<short>)GetValue(31, "Int16CounterProperty");
+                set => SetValue(31, "Int16CounterProperty", value);
             }
 
             public Realms.RealmInteger<int> Int32CounterProperty
             {
-                get => (Realms.RealmInteger<int>)GetValue("Int32CounterProperty");
-                set => SetValue("Int32CounterProperty", value);
+                get => (Realms.RealmInteger<int>)GetValue(32, "Int32CounterProperty");
+                set => SetValue(32, "Int32CounterProperty", value);
             }
 
             public Realms.RealmInteger<long> Int64CounterProperty
             {
-                get => (Realms.RealmInteger<long>)GetValue("Int64CounterProperty");
-                set => SetValue("Int64CounterProperty", value);
+                get => (Realms.RealmInteger<long>)GetValue(33, "Int64CounterProperty");
+                set => SetValue(33, "Int64CounterProperty", value);
             }
 
             public Realms.RealmValue RealmValueProperty
             {
-                get => (Realms.RealmValue)GetValue("RealmValueProperty");
-                set => SetValue("RealmValueProperty", value);
+                get => (Realms.RealmValue)GetValue(34, "RealmValueProperty");
+                set => SetValue(34, "RealmValueProperty", value);
             }
 
             public SourceGeneratorAssemblyToProcess.AllTypesClass? ObjectProperty
             {
-                get => (SourceGeneratorAssemblyToProcess.AllTypesClass?)GetValue("ObjectProperty");
-                set => SetValue("ObjectProperty", value);
+                get => (SourceGeneratorAssemblyToProcess.AllTypesClass?)GetValue(35, "ObjectProperty");
+                set => SetValue(35, "ObjectProperty", value);
             }
 
             private System.Collections.Generic.IList<SourceGeneratorAssemblyToProcess.AllTypesClass> _objectCollectionProperty = null!;

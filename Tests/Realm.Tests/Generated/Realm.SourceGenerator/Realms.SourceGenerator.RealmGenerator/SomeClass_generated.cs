@@ -270,8 +270,8 @@ namespace Realms.Tests.Database
         {
             public Realms.Tests.Database.BacklinkObject? BacklinkObject
             {
-                get => (Realms.Tests.Database.BacklinkObject?)GetValue("BacklinkObject");
-                set => SetValue("BacklinkObject", value);
+                get => (Realms.Tests.Database.BacklinkObject?)GetValue(0, "BacklinkObject");
+                set => SetValue(0, "BacklinkObject", value);
             }
         }
 

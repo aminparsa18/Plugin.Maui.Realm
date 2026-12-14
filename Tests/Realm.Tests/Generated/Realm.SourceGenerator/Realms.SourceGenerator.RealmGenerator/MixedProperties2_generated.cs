@@ -318,8 +318,8 @@ namespace Realms.Tests.Database
 
             public int Age
             {
-                get => (int)GetValue("Age");
-                set => SetValue("Age", value);
+                get => (int)GetValue(1, "Age");
+                set => SetValue(1, "Age", value);
             }
 
             private System.Collections.Generic.IList<Realms.Tests.Database.Person> _enemies = null!;
@@ -338,8 +338,8 @@ namespace Realms.Tests.Database
 
             public string? Name
             {
-                get => (string?)GetValue("Name");
-                set => SetValue("Name", value);
+                get => (string?)GetValue(3, "Name");
+                set => SetValue(3, "Name", value);
             }
         }
 

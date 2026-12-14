@@ -296,14 +296,14 @@ namespace Realms.Tests.Database
         {
             public string? Summary
             {
-                get => (string?)GetValue("Summary");
-                set => SetValue("Summary", value);
+                get => (string?)GetValue(0, "Summary");
+                set => SetValue(0, "Summary", value);
             }
 
             public Realms.Tests.Database.CompletionReport? CompletionReport
             {
-                get => (Realms.Tests.Database.CompletionReport?)GetValue("CompletionReport");
-                set => SetValue("CompletionReport", value);
+                get => (Realms.Tests.Database.CompletionReport?)GetValue(1, "CompletionReport");
+                set => SetValue(1, "CompletionReport", value);
             }
 
             private System.Collections.Generic.IList<Realms.Tests.Database.DynamicSubSubTask> _subSubTasks = null!;

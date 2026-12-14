@@ -285,14 +285,14 @@ namespace Realms.Tests.Database
         {
             public string? StringValue
             {
-                get => (string?)GetValue("StringValue");
-                set => SetValue("StringValue", value);
+                get => (string?)GetValue(0, "StringValue");
+                set => SetValue(0, "StringValue", value);
             }
 
             public Realms.Tests.Database.DeepObject3? RecursiveObject
             {
-                get => (Realms.Tests.Database.DeepObject3?)GetValue("RecursiveObject");
-                set => SetValue("RecursiveObject", value);
+                get => (Realms.Tests.Database.DeepObject3?)GetValue(1, "RecursiveObject");
+                set => SetValue(1, "RecursiveObject", value);
             }
         }
 

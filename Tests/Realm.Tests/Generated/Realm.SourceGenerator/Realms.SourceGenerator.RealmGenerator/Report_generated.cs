@@ -307,26 +307,26 @@ namespace Realms.Tests.Database
         {
             public int Id
             {
-                get => (int)GetValue("Id");
-                set => SetValue("Id", value);
+                get => (int)GetValue(0, "Id");
+                set => SetValue(0, "Id", value);
             }
 
             public string? Ref
             {
-                get => (string?)GetValue("Ref");
-                set => SetValue("Ref", value);
+                get => (string?)GetValue(1, "Ref");
+                set => SetValue(1, "Ref", value);
             }
 
             public string? Date
             {
-                get => (string?)GetValue("Date");
-                set => SetValue("Date", value);
+                get => (string?)GetValue(2, "Date");
+                set => SetValue(2, "Date", value);
             }
 
             public Realms.Tests.Database.Product? Parent
             {
-                get => (Realms.Tests.Database.Product?)GetValue("Parent");
-                set => SetValue("Parent", value);
+                get => (Realms.Tests.Database.Product?)GetValue(3, "Parent");
+                set => SetValue(3, "Parent", value);
             }
         }
 

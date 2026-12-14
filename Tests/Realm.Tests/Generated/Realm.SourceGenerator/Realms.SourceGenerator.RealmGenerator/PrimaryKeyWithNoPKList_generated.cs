@@ -297,14 +297,14 @@ namespace Realms.Tests.Database
             {
                 public long Id
                 {
-                    get => (long)GetValue("Id");
+                    get => (long)GetValue(0, "Id");
                     set => SetValueUnique("Id", value);
                 }
 
                 public string? StringValue
                 {
-                    get => (string?)GetValue("StringValue");
-                    set => SetValue("StringValue", value);
+                    get => (string?)GetValue(1, "StringValue");
+                    set => SetValue(1, "StringValue", value);
                 }
 
                 private System.Collections.Generic.IList<Realms.Tests.Database.AddOrUpdateTests.NonPrimaryKeyObject> _listValue = null!;

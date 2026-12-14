@@ -370,56 +370,56 @@ namespace Realms.Tests
         {
             public int Id
             {
-                get => (int)GetValue("_id");
+                get => (int)GetValue(0, "_id");
                 set => SetValueUnique("_id", value);
             }
 
             public Realms.RealmInteger<byte> ByteProperty
             {
-                get => (Realms.RealmInteger<byte>)GetValue("ByteProperty");
-                set => SetValue("ByteProperty", value);
+                get => (Realms.RealmInteger<byte>)GetValue(1, "ByteProperty");
+                set => SetValue(1, "ByteProperty", value);
             }
 
             public Realms.RealmInteger<short> Int16Property
             {
-                get => (Realms.RealmInteger<short>)GetValue("Int16Property");
-                set => SetValue("Int16Property", value);
+                get => (Realms.RealmInteger<short>)GetValue(2, "Int16Property");
+                set => SetValue(2, "Int16Property", value);
             }
 
             public Realms.RealmInteger<int> Int32Property
             {
-                get => (Realms.RealmInteger<int>)GetValue("Int32Property");
-                set => SetValue("Int32Property", value);
+                get => (Realms.RealmInteger<int>)GetValue(3, "Int32Property");
+                set => SetValue(3, "Int32Property", value);
             }
 
             public Realms.RealmInteger<long> Int64Property
             {
-                get => (Realms.RealmInteger<long>)GetValue("Int64Property");
-                set => SetValue("Int64Property", value);
+                get => (Realms.RealmInteger<long>)GetValue(4, "Int64Property");
+                set => SetValue(4, "Int64Property", value);
             }
 
             public Realms.RealmInteger<byte>? NullableByteProperty
             {
-                get => (Realms.RealmInteger<byte>?)GetValue("NullableByteProperty");
-                set => SetValue("NullableByteProperty", value);
+                get => (Realms.RealmInteger<byte>?)GetValue(5, "NullableByteProperty");
+                set => SetValue(5, "NullableByteProperty", value);
             }
 
             public Realms.RealmInteger<short>? NullableInt16Property
             {
-                get => (Realms.RealmInteger<short>?)GetValue("NullableInt16Property");
-                set => SetValue("NullableInt16Property", value);
+                get => (Realms.RealmInteger<short>?)GetValue(6, "NullableInt16Property");
+                set => SetValue(6, "NullableInt16Property", value);
             }
 
             public Realms.RealmInteger<int>? NullableInt32Property
             {
-                get => (Realms.RealmInteger<int>?)GetValue("NullableInt32Property");
-                set => SetValue("NullableInt32Property", value);
+                get => (Realms.RealmInteger<int>?)GetValue(7, "NullableInt32Property");
+                set => SetValue(7, "NullableInt32Property", value);
             }
 
             public Realms.RealmInteger<long>? NullableInt64Property
             {
-                get => (Realms.RealmInteger<long>?)GetValue("NullableInt64Property");
-                set => SetValue("NullableInt64Property", value);
+                get => (Realms.RealmInteger<long>?)GetValue(8, "NullableInt64Property");
+                set => SetValue(8, "NullableInt64Property", value);
             }
         }
 

@@ -291,14 +291,14 @@ namespace Realms.Tests
         {
             public int Id
             {
-                get => (int)GetValue("Id");
-                set => SetValue("Id", value);
+                get => (int)GetValue(0, "Id");
+                set => SetValue(0, "Id", value);
             }
 
             public Realms.Tests.RecursiveBacklinksObject? Parent
             {
-                get => (Realms.Tests.RecursiveBacklinksObject?)GetValue("Parent");
-                set => SetValue("Parent", value);
+                get => (Realms.Tests.RecursiveBacklinksObject?)GetValue(1, "Parent");
+                set => SetValue(1, "Parent", value);
             }
 
             private System.Linq.IQueryable<Realms.Tests.RecursiveBacklinksObject> _children = null!;

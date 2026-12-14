@@ -288,8 +288,8 @@ namespace Realms.Tests.Database
         {
             public string? Summary
             {
-                get => (string?)GetValue("Summary");
-                set => SetValue("Summary", value);
+                get => (string?)GetValue(0, "Summary");
+                set => SetValue(0, "Summary", value);
             }
 
             private System.Linq.IQueryable<Realms.Tests.Database.DynamicSubTask> _parentSubTask = null!;

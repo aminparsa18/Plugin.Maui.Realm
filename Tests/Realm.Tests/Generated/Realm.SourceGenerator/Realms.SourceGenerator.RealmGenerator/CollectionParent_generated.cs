@@ -357,14 +357,14 @@ namespace Realms.Tests.Database
         {
             public string? Name
             {
-                get => (string?)GetValue("Name");
-                set => SetValue("Name", value);
+                get => (string?)GetValue(0, "Name");
+                set => SetValue(0, "Name", value);
             }
 
             public Realms.Tests.IntPropertyObject? Link
             {
-                get => (Realms.Tests.IntPropertyObject?)GetValue("Link");
-                set => SetValue("Link", value);
+                get => (Realms.Tests.IntPropertyObject?)GetValue(1, "Link");
+                set => SetValue(1, "Link", value);
             }
 
             private System.Collections.Generic.IList<int> _ints = null!;
@@ -453,8 +453,8 @@ namespace Realms.Tests.Database
 
             public Realms.RealmValue Value
             {
-                get => (Realms.RealmValue)GetValue("Value");
-                set => SetValue("Value", value);
+                get => (Realms.RealmValue)GetValue(8, "Value");
+                set => SetValue(8, "Value", value);
             }
         }
 

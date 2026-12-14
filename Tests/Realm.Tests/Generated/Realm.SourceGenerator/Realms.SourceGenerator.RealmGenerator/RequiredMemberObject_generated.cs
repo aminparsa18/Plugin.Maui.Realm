@@ -276,14 +276,14 @@ namespace Realms.Tests.Database
         {
             public string Name
             {
-                get => (string)GetValue("Name")!;
-                set => SetValue("Name", value);
+                get => (string)GetValue(0, "Name")!;
+                set => SetValue(0, "Name", value);
             }
 
             public int Age
             {
-                get => (int)GetValue("Age");
-                set => SetValue("Age", value);
+                get => (int)GetValue(1, "Age");
+                set => SetValue(1, "Age", value);
             }
         }
 

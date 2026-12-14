@@ -300,8 +300,8 @@ namespace SourceGeneratorPlayground
         {
             public SourceGeneratorPlayground.BacklinkTarget? Link
             {
-                get => (SourceGeneratorPlayground.BacklinkTarget?)GetValue("Link");
-                set => SetValue("Link", value);
+                get => (SourceGeneratorPlayground.BacklinkTarget?)GetValue(0, "Link");
+                set => SetValue(0, "Link", value);
             }
 
             private System.Collections.Generic.IList<SourceGeneratorPlayground.BacklinkTarget> _list = null!;

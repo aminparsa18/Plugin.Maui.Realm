@@ -269,7 +269,7 @@ namespace Realms.Tests
         {
             public int Id
             {
-                get => (int)GetValue("_id");
+                get => (int)GetValue(0, "_id");
                 set => SetValueUnique("_id", value);
             }
         }

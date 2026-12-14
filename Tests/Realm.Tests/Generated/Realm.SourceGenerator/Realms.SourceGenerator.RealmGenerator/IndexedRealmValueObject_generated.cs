@@ -279,14 +279,14 @@ namespace Realms.Tests
         {
             public int Id
             {
-                get => (int)GetValue("_id");
+                get => (int)GetValue(0, "_id");
                 set => SetValueUnique("_id", value);
             }
 
             public Realms.RealmValue RealmValueProperty
             {
-                get => (Realms.RealmValue)GetValue("RealmValueProperty");
-                set => SetValue("RealmValueProperty", value);
+                get => (Realms.RealmValue)GetValue(1, "RealmValueProperty");
+                set => SetValue(1, "RealmValueProperty", value);
             }
         }
 

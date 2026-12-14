@@ -331,20 +331,20 @@ namespace Realms.Tests
         {
             public string Id
             {
-                get => (string)GetValue("_id")!;
+                get => (string)GetValue(0, "_id")!;
                 set => SetValueUnique("_id", value);
             }
 
             public int Value
             {
-                get => (int)GetValue("Value");
-                set => SetValue("Value", value);
+                get => (int)GetValue(1, "Value");
+                set => SetValue(1, "Value", value);
             }
 
             public Realms.Tests.LinksObject? Link
             {
-                get => (Realms.Tests.LinksObject?)GetValue("Link");
-                set => SetValue("Link", value);
+                get => (Realms.Tests.LinksObject?)GetValue(2, "Link");
+                set => SetValue(2, "Link", value);
             }
 
             private System.Collections.Generic.IList<Realms.Tests.LinksObject> _list = null!;

@@ -360,14 +360,14 @@ namespace SourceGeneratorAssemblyToProcess
         {
             public SourceGeneratorAssemblyToProcess.IgnoreObjectNullabilityClass? NullableObject
             {
-                get => (SourceGeneratorAssemblyToProcess.IgnoreObjectNullabilityClass?)GetValue("NullableObject");
-                set => SetValue("NullableObject", value);
+                get => (SourceGeneratorAssemblyToProcess.IgnoreObjectNullabilityClass?)GetValue(0, "NullableObject");
+                set => SetValue(0, "NullableObject", value);
             }
 
             public SourceGeneratorAssemblyToProcess.IgnoreObjectNullabilityClass NonNullableObject
             {
-                get => (SourceGeneratorAssemblyToProcess.IgnoreObjectNullabilityClass)GetValue("NonNullableObject");
-                set => SetValue("NonNullableObject", value);
+                get => (SourceGeneratorAssemblyToProcess.IgnoreObjectNullabilityClass)GetValue(1, "NonNullableObject");
+                set => SetValue(1, "NonNullableObject", value);
             }
 
             private System.Collections.Generic.IList<SourceGeneratorAssemblyToProcess.IgnoreObjectNullabilityClass> _listNonNullableObject = null!;

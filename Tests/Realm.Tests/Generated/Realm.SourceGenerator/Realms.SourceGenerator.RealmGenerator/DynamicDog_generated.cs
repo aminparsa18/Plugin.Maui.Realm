@@ -301,20 +301,20 @@ namespace Realms.Tests.Database
         {
             public string? Name
             {
-                get => (string?)GetValue("Name");
-                set => SetValue("Name", value);
+                get => (string?)GetValue(0, "Name");
+                set => SetValue(0, "Name", value);
             }
 
             public string? Color
             {
-                get => (string?)GetValue("Color");
-                set => SetValue("Color", value);
+                get => (string?)GetValue(1, "Color");
+                set => SetValue(1, "Color", value);
             }
 
             public bool Vaccinated
             {
-                get => (bool)GetValue("Vaccinated");
-                set => SetValue("Vaccinated", value);
+                get => (bool)GetValue(2, "Vaccinated");
+                set => SetValue(2, "Vaccinated", value);
             }
 
             private System.Linq.IQueryable<Realms.Tests.Database.DynamicOwner> _owners = null!;

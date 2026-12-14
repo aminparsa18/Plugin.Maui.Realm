@@ -282,14 +282,14 @@ namespace Realms.Tests
         {
             public int Id
             {
-                get => (int)GetValue("id");
+                get => (int)GetValue(0, "id");
                 set => SetValueUnique("id", value);
             }
 
             public string? Name
             {
-                get => (string?)GetValue("name");
-                set => SetValue("name", value);
+                get => (string?)GetValue(1, "name");
+                set => SetValue(1, "name", value);
             }
         }
 

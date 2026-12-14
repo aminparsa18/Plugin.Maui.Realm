@@ -266,8 +266,8 @@ namespace Realms.Tests.Database
         {
             public System.DateTimeOffset Birthday
             {
-                get => (System.DateTimeOffset)GetValue("Birthday");
-                set => SetValue("Birthday", value);
+                get => (System.DateTimeOffset)GetValue(0, "Birthday");
+                set => SetValue(0, "Birthday", value);
             }
         }
 

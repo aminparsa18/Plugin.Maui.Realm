@@ -325,20 +325,20 @@ namespace Realms.Tests.Database
         {
             public string? Id
             {
-                get => (string?)GetValue("Id");
+                get => (string?)GetValue(0, "Id");
                 set => SetValueUnique("Id", value);
             }
 
             public string? Summary
             {
-                get => (string?)GetValue("Summary");
-                set => SetValue("Summary", value);
+                get => (string?)GetValue(1, "Summary");
+                set => SetValue(1, "Summary", value);
             }
 
             public Realms.Tests.Database.CompletionReport? CompletionReport
             {
-                get => (Realms.Tests.Database.CompletionReport?)GetValue("CompletionReport");
-                set => SetValue("CompletionReport", value);
+                get => (Realms.Tests.Database.CompletionReport?)GetValue(2, "CompletionReport");
+                set => SetValue(2, "CompletionReport", value);
             }
 
             private System.Collections.Generic.IList<Realms.Tests.Database.DynamicSubTask> _subTasks = null!;

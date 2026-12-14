@@ -300,20 +300,20 @@ namespace Realms.Tests
         {
             public Realms.ObjectId Id
             {
-                get => (Realms.ObjectId)GetValue("_id");
+                get => (Realms.ObjectId)GetValue(0, "_id");
                 set => SetValueUnique("_id", value);
             }
 
             public int Int
             {
-                get => (int)GetValue("Int");
-                set => SetValue("Int", value);
+                get => (int)GetValue(1, "Int");
+                set => SetValue(1, "Int", value);
             }
 
             public System.Guid GuidProperty
             {
-                get => (System.Guid)GetValue("GuidProperty");
-                set => SetValue("GuidProperty", value);
+                get => (System.Guid)GetValue(2, "GuidProperty");
+                set => SetValue(2, "GuidProperty", value);
             }
 
             private System.Linq.IQueryable<Realms.Tests.SyncCollectionsObject> _containingCollections = null!;

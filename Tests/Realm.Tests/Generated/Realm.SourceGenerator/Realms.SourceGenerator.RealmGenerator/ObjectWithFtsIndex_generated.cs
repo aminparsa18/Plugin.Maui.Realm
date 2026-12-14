@@ -293,20 +293,20 @@ namespace Realms.Tests
         {
             public string Title
             {
-                get => (string)GetValue("Title")!;
+                get => (string)GetValue(0, "Title")!;
                 set => SetValueUnique("Title", value);
             }
 
             public string Summary
             {
-                get => (string)GetValue("Summary")!;
-                set => SetValue("Summary", value);
+                get => (string)GetValue(1, "Summary")!;
+                set => SetValue(1, "Summary", value);
             }
 
             public string? NullableSummary
             {
-                get => (string?)GetValue("NullableSummary");
-                set => SetValue("NullableSummary", value);
+                get => (string?)GetValue(2, "NullableSummary");
+                set => SetValue(2, "NullableSummary", value);
             }
         }
 

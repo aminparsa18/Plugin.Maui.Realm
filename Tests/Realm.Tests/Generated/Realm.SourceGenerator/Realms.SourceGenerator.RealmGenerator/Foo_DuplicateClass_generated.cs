@@ -270,8 +270,8 @@ namespace Foo
         {
             public int IntValue
             {
-                get => (int)GetValue("IntValue");
-                set => SetValue("IntValue", value);
+                get => (int)GetValue(0, "IntValue");
+                set => SetValue(0, "IntValue", value);
             }
         }
 

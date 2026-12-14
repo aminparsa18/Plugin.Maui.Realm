@@ -305,20 +305,20 @@ namespace Realms.Tests.Database
             {
                 public Realms.ObjectId Id
                 {
-                    get => (Realms.ObjectId)GetValue("_id");
-                    set => SetValue("_id", value);
+                    get => (Realms.ObjectId)GetValue(0, "_id");
+                    set => SetValue(0, "_id", value);
                 }
 
                 public string Name
                 {
-                    get => (string)GetValue("Name")!;
-                    set => SetValue("Name", value);
+                    get => (string)GetValue(1, "Name")!;
+                    set => SetValue(1, "Name", value);
                 }
 
                 public Realms.Tests.Database.GeospatialTests.CustomGeoPoint? Location
                 {
-                    get => (Realms.Tests.Database.GeospatialTests.CustomGeoPoint?)GetValue("Location");
-                    set => SetValue("Location", value);
+                    get => (Realms.Tests.Database.GeospatialTests.CustomGeoPoint?)GetValue(2, "Location");
+                    set => SetValue(2, "Location", value);
                 }
 
                 private System.Collections.Generic.IList<Realms.Tests.Database.GeospatialTests.CustomGeoPoint> _offices = null!;

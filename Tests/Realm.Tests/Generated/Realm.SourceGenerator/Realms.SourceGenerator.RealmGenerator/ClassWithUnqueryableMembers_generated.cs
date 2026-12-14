@@ -318,14 +318,14 @@ namespace Realms.Tests
         {
             public string? RealPropertyToSatisfyWeaver
             {
-                get => (string?)GetValue("RealPropertyToSatisfyWeaver");
-                set => SetValue("RealPropertyToSatisfyWeaver", value);
+                get => (string?)GetValue(0, "RealPropertyToSatisfyWeaver");
+                set => SetValue(0, "RealPropertyToSatisfyWeaver", value);
             }
 
             public Realms.Tests.Database.Person? RealmObjectProperty
             {
-                get => (Realms.Tests.Database.Person?)GetValue("RealmObjectProperty");
-                set => SetValue("RealmObjectProperty", value);
+                get => (Realms.Tests.Database.Person?)GetValue(1, "RealmObjectProperty");
+                set => SetValue(1, "RealmObjectProperty", value);
             }
 
             private System.Collections.Generic.IList<Realms.Tests.Database.Person> _realmListProperty = null!;
@@ -344,8 +344,8 @@ namespace Realms.Tests
 
             public string? FirstName
             {
-                get => (string?)GetValue("FirstName");
-                set => SetValue("FirstName", value);
+                get => (string?)GetValue(3, "FirstName");
+                set => SetValue(3, "FirstName", value);
             }
 
             private System.Linq.IQueryable<Realms.Tests.UnqueryableBacklinks> _backlinkProperty = null!;

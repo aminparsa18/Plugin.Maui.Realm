@@ -308,26 +308,26 @@ namespace Realms.Tests.Database
         {
             public int Id
             {
-                get => (int)GetValue("Id");
+                get => (int)GetValue(0, "Id");
                 set => SetValueUnique("Id", value);
             }
 
             public string? Name
             {
-                get => (string?)GetValue("Name");
-                set => SetValue("Name", value);
+                get => (string?)GetValue(1, "Name");
+                set => SetValue(1, "Name", value);
             }
 
             public int Counter
             {
-                get => (int)GetValue("Counter");
-                set => SetValue("Counter", value);
+                get => (int)GetValue(2, "Counter");
+                set => SetValue(2, "Counter", value);
             }
 
             public Realms.Tests.Database.CreationValuesObject? Link
             {
-                get => (Realms.Tests.Database.CreationValuesObject?)GetValue("Link");
-                set => SetValue("Link", value);
+                get => (Realms.Tests.Database.CreationValuesObject?)GetValue(3, "Link");
+                set => SetValue(3, "Link", value);
             }
         }
 

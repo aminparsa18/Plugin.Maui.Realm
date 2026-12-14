@@ -297,14 +297,14 @@ namespace Realms.Tests
         {
             public string? String
             {
-                get => (string?)GetValue("String");
-                set => SetValue("String", value);
+                get => (string?)GetValue(0, "String");
+                set => SetValue(0, "String", value);
             }
 
             public Realms.Tests.EmbeddedLevel2? Child
             {
-                get => (Realms.Tests.EmbeddedLevel2?)GetValue("Child");
-                set => SetValue("Child", value);
+                get => (Realms.Tests.EmbeddedLevel2?)GetValue(1, "Child");
+                set => SetValue(1, "Child", value);
             }
 
             private System.Collections.Generic.IList<Realms.Tests.EmbeddedLevel2> _children = null!;

@@ -269,8 +269,8 @@ namespace Realms.Tests
         {
             public decimal DecimalValue
             {
-                get => (decimal)GetValue("DecimalValue");
-                set => SetValue("DecimalValue", value);
+                get => (decimal)GetValue(0, "DecimalValue");
+                set => SetValue(0, "DecimalValue", value);
             }
         }
 

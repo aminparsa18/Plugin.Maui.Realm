@@ -267,8 +267,8 @@ namespace Realms.Tests.Database
         {
             public int Foo
             {
-                get => (int)GetValue("Foo");
-                set => SetValue("Foo", value);
+                get => (int)GetValue(0, "Foo");
+                set => SetValue(0, "Foo", value);
             }
         }
 

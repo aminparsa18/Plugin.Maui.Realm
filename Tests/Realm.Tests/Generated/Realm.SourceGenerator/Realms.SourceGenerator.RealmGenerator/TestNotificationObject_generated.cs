@@ -433,14 +433,14 @@ namespace Realms.Tests.Database
         {
             public string? StringProperty
             {
-                get => (string?)GetValue("StringProperty");
-                set => SetValue("StringProperty", value);
+                get => (string?)GetValue(0, "StringProperty");
+                set => SetValue(0, "StringProperty", value);
             }
 
             public int IntProperty
             {
-                get => (int)GetValue("IntProperty");
-                set => SetValue("IntProperty", value);
+                get => (int)GetValue(1, "IntProperty");
+                set => SetValue(1, "IntProperty", value);
             }
 
             private System.Collections.Generic.IList<Realms.Tests.Database.TestNotificationObject> _listSameType = null!;
@@ -487,8 +487,8 @@ namespace Realms.Tests.Database
 
             public Realms.Tests.Database.TestNotificationObject? LinkSameType
             {
-                get => (Realms.Tests.Database.TestNotificationObject?)GetValue("LinkSameType");
-                set => SetValue("LinkSameType", value);
+                get => (Realms.Tests.Database.TestNotificationObject?)GetValue(5, "LinkSameType");
+                set => SetValue(5, "LinkSameType", value);
             }
 
             private System.Collections.Generic.IList<Realms.Tests.Database.Person> _listDifferentType = null!;
@@ -577,14 +577,14 @@ namespace Realms.Tests.Database
 
             public Realms.Tests.Database.Person? LinkDifferentType
             {
-                get => (Realms.Tests.Database.Person?)GetValue("LinkDifferentType");
-                set => SetValue("LinkDifferentType", value);
+                get => (Realms.Tests.Database.Person?)GetValue(12, "LinkDifferentType");
+                set => SetValue(12, "LinkDifferentType", value);
             }
 
             public Realms.Tests.Owner? LinkAnotherType
             {
-                get => (Realms.Tests.Owner?)GetValue("LinkAnotherType");
-                set => SetValue("LinkAnotherType", value);
+                get => (Realms.Tests.Owner?)GetValue(13, "LinkAnotherType");
+                set => SetValue(13, "LinkAnotherType", value);
             }
 
             private System.Linq.IQueryable<Realms.Tests.Database.TestNotificationObject> _backlink = null!;
@@ -603,8 +603,8 @@ namespace Realms.Tests.Database
 
             public Realms.Tests.EmbeddedIntPropertyObject? EmbeddedObject
             {
-                get => (Realms.Tests.EmbeddedIntPropertyObject?)GetValue("EmbeddedObject");
-                set => SetValue("EmbeddedObject", value);
+                get => (Realms.Tests.EmbeddedIntPropertyObject?)GetValue(15, "EmbeddedObject");
+                set => SetValue(15, "EmbeddedObject", value);
             }
         }
 

@@ -350,26 +350,26 @@ namespace Realms.Tests
         {
             public int Id
             {
-                get => (int)GetValue("_id");
+                get => (int)GetValue(0, "_id");
                 set => SetValueUnique("_id", value);
             }
 
             public string? StringValue
             {
-                get => (string?)GetValue("StringValue");
-                set => SetValue("StringValue", value);
+                get => (string?)GetValue(1, "StringValue");
+                set => SetValue(1, "StringValue", value);
             }
 
             public Realms.Tests.RemappedTypeObject? NormalLink
             {
-                get => (Realms.Tests.RemappedTypeObject?)GetValue("NormalLink");
-                set => SetValue("NormalLink", value);
+                get => (Realms.Tests.RemappedTypeObject?)GetValue(2, "NormalLink");
+                set => SetValue(2, "NormalLink", value);
             }
 
             public Realms.Tests.RemappedTypeObject? MappedLink
             {
-                get => (Realms.Tests.RemappedTypeObject?)GetValue("__mappedLink");
-                set => SetValue("__mappedLink", value);
+                get => (Realms.Tests.RemappedTypeObject?)GetValue(3, "__mappedLink");
+                set => SetValue(3, "__mappedLink", value);
             }
 
             private System.Collections.Generic.IList<Realms.Tests.RemappedTypeObject> _normalList = null!;
