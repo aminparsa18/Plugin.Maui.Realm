@@ -30,6 +30,23 @@ internal class RealmResults<T> : RealmCollectionBase<T>, IOrderedQueryable<T>, I
 {
     private readonly ResultsHandle? _handle;
 
+    // The indexer (this[int], IList.this[int], which a MAUI CollectionView uses) fills the read cache while it
+    // materializes a row, like the enumerator (see GetValueForEnumerator), when the rows it returned last are being read.
+    // A CollectionView looks some rows up twice in a row: on iOS (Items2 handler), and on Android with a
+    // DataTemplateSelector, the first lookup picks the template and the second one is the object the bindings read.
+    // Filling on the first lookup would fill an object nobody reads, so once a lookup repeats the previous index, only
+    // repeated lookups fill. "Being read" looks at the last two objects returned, because on those platforms the last one
+    // is the template lookup of the current row.
+    // The plain path reads no thread-static: the hint comes from the Realm's own cache (OwnerReadCache), and
+    // ObjectReadCache.For confirms it before a fill. These fields are only hints, so a frozen RealmResults shared
+    // between threads races on them harmlessly.
+    // Both paths build the object from its handle with the results' metadata: recovering the handle from an object
+    // made through RealmValue (an interface cast and call in shared generic code) cost about 10% of a bare lookup.
+    private ObjectHandle? _lastIndexed;
+    private ObjectHandle? _beforeLastIndexed;
+    private int _lastIndex = -1;
+    private bool _lookupsRepeat;
+
     internal ResultsHandle ResultsHandle => (ResultsHandle)Handle.Value;
 
     public Type ElementType => typeof(T);
@@ -76,7 +93,31 @@ internal class RealmResults<T> : RealmCollectionBase<T>, IOrderedQueryable<T>, I
         return qv.MakeResultsForQuery();
     }
 
-    protected override T GetValueAtIndex(int index) => ResultsHandle.GetValueAtIndex(index, Realm).As<T>();
+    protected override T GetValueAtIndex(int index)
+    {
+        if (Metadata is not { } metadata)
+        {
+            return ResultsHandle.GetValueAtIndex(index, Realm).As<T>();
+        }
+
+        var realm = Realm;
+        var repeat = index == _lastIndex;
+        _lookupsRepeat |= repeat;
+        _lastIndex = index;
+
+        var readCache = realm.OwnerReadCache;
+        var handle = (repeat || !_lookupsRepeat) && IsBeingRead(readCache) && ObjectReadCache.For(realm) == readCache
+            ? readCache.FillFromResults(ResultsHandle, index, metadata, realm)
+            : ResultsHandle.GetObjectHandleAtIndex(index, realm);
+
+        _beforeLastIndexed = _lastIndexed;
+        _lastIndexed = handle;
+        return handle is null ? default! : (T)realm.MakeObject(metadata, handle);
+    }
+
+    private bool IsBeingRead(ObjectReadCache readCache) =>
+        (_lastIndexed is { } last && readCache.WasReadTwice(last)) ||
+        (_beforeLastIndexed is { } beforeLast && readCache.WasReadTwice(beforeLast));
 
     // Once the previous row was read at least twice through the read cache, rows are materialized together with their
     // values (see ObjectReadCache.FillFromResults): one native call instead of three (the row, the first read, the
@@ -91,16 +132,11 @@ internal class RealmResults<T> : RealmCollectionBase<T>, IOrderedQueryable<T>, I
         }
 
         var realm = Realm;
-        if (previous is not null && readCache.WasReadTwice(previous) && ObjectReadCache.For(realm) == readCache)
-        {
-            var handle = readCache.FillFromResults(ResultsHandle, index, metadata, realm);
-            previous = handle;
-            return handle is null ? default! : (T)realm.MakeObject(metadata, handle);
-        }
-
-        var result = GetValueAtIndex(index);
-        previous = (result as IRealmObjectBase)?.Accessor is ManagedAccessor accessor ? accessor.ObjectHandle : null;
-        return result;
+        var handle = previous is not null && readCache.WasReadTwice(previous) && ObjectReadCache.For(realm) == readCache
+            ? readCache.FillFromResults(ResultsHandle, index, metadata, realm)
+            : ResultsHandle.GetObjectHandleAtIndex(index, realm);
+        previous = handle;
+        return handle is null ? default! : (T)realm.MakeObject(metadata, handle);
     }
 
     public override int IndexOf(T? value)

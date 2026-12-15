@@ -23,6 +23,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Realms.Exceptions;
+using Realms.Extensions;
 using Xunit;
 
 namespace Realms.Tests.Database;
@@ -35,6 +36,8 @@ namespace Realms.Tests.Database;
 [Preserve(AllMembers = true)]
 public class ObjectReadCacheTests : RealmInstanceTest
 {
+    private static readonly int[] JumpIndices = { 19, 0, 12, 5 };
+
     [Fact]
     public void SetThroughSameAccessor_IsVisible()
     {
@@ -813,62 +816,13 @@ public class ObjectReadCacheTests : RealmInstanceTest
     [Fact]
     public void Enumerate_ReadingEveryRowTwice_ValuesCorrect()
     {
-        var target = _realm.Write(() => _realm.Add(new CacheTestTarget { Int = 99 }));
-        _realm.Write(() =>
-        {
-            for (var i = 0; i < 50; i++)
-            {
-                _realm.Add(new CacheTestObject
-                {
-                    Id = i,
-                    Int = i,
-                    NullableInt = i % 3 == 0 ? null : i,
-                    Str = i % 4 == 0 ? null : $"s{i}",
-                    Str2 = $"t{i}",
-                    Dbl = i + 0.5,
-                    Dec = i + 0.25m,
-                    Flag = i % 2 == 0,
-                    Date = new DateTimeOffset(2000 + i, 1, 1, 0, 0, 0, TimeSpan.Zero),
-                    Mixed = (i % 5) switch
-                    {
-                        0 => i,
-                        1 => $"m{i}",
-                        2 => target,
-                        3 => new byte[] { (byte)i },
-                        _ => RealmValue.Null,
-                    },
-                    Counter = i * 2,
-                    Bytes = new[] { (byte)i },
-                });
-            }
-        });
+        SeedVariedRows();
 
         var seen = 0;
         foreach (var o in _realm.All<CacheTestObject>().OrderBy(o => o.Id))
         {
-            for (var pass = 0; pass < 2; pass++)
-            {
-                var i = (int)o.Id;
-                Assert.Equal(i, o.Int);
-                Assert.Equal(i % 3 == 0 ? null : i, o.NullableInt);
-                Assert.Equal(i % 4 == 0 ? null : $"s{i}", o.Str);
-                Assert.Equal($"t{i}", o.Str2);
-                Assert.Equal(i + 0.5, o.Dbl);
-                Assert.Equal(i + 0.25m, o.Dec);
-                Assert.Equal(i % 2 == 0, o.Flag);
-                Assert.Equal(new DateTimeOffset(2000 + i, 1, 1, 0, 0, 0, TimeSpan.Zero), o.Date);
-                Assert.Equal(i * 2, (int)o.Counter);
-                Assert.Equal(new[] { (byte)i }, o.Bytes);
-                switch (i % 5)
-                {
-                    case 0: Assert.Equal(i, o.Mixed.AsInt32()); break;
-                    case 1: Assert.Equal($"m{i}", o.Mixed.AsString()); break;
-                    case 2: Assert.Equal(99, o.Mixed.AsRealmObject<CacheTestTarget>().Int); break;
-                    case 3: Assert.Equal(new[] { (byte)i }, o.Mixed.AsData()); break;
-                    default: Assert.Equal(RealmValueType.Null, o.Mixed.Type); break;
-                }
-            }
-
+            AssertVariedRow(o);
+            AssertVariedRow(o);
             seen++;
         }
 
@@ -1059,6 +1013,443 @@ public class ObjectReadCacheTests : RealmInstanceTest
         Assert.Equal(3, seen.Count);
         Assert.Throws<RealmClosedException>(() => _ = seen[2].Int);
     }
+
+    // The indexer (what a MAUI CollectionView uses) fills the cache while it materializes a row once one of the last two
+    // rows it returned was read twice, and, once a lookup repeated the previous index (a template lookup followed by
+    // the bound lookup), only on repeated lookups (RealmResults.GetValueAtIndex). WasFilledAtLookup checks which path
+    // each lookup took, before the row is read.
+    [Fact]
+    public void Indexer_ReadingEveryRowTwice_ValuesCorrectAndRowsFilled()
+    {
+        SeedVariedRows();
+        var results = _realm.All<CacheTestObject>().OrderBy(o => o.Id).AsRealmCollection();
+
+        for (var i = 0; i < 50; i++)
+        {
+            var o = results[i];
+            Assert.Equal(i > 0, WasFilledAtLookup(o));
+            AssertVariedRow(o);
+            AssertVariedRow(o);
+        }
+    }
+
+    [Fact]
+    public void Indexer_ThroughIList_ValuesCorrectAndRowsFilled()
+    {
+        SeedRows(10);
+        var list = (System.Collections.IList)_realm.All<CacheTestObject>().OrderBy(o => o.Id).AsRealmCollection();
+
+        for (var i = 0; i < 10; i++)
+        {
+            var o = (CacheTestObject)list[i]!;
+            Assert.Equal(i > 0, WasFilledAtLookup(o));
+            Assert.Equal(i, o.Int);
+            Assert.Equal($"s{i}", o.Str);
+        }
+    }
+
+    [Fact]
+    public void Indexer_OutOfOrderLookups_ValuesCorrect()
+    {
+        SeedRows(20);
+        var results = _realm.All<CacheTestObject>().OrderBy(o => o.Id).AsRealmCollection();
+
+        // Scrolling down, then up, then jumping, as a virtualizing list does (no index twice in a row: see
+        // Indexer_TemplateThenBindLookups_FillsOnlyTheBoundObject).
+        var indices = Enumerable.Range(0, 10).Concat(Enumerable.Range(2, 7).Reverse()).Concat(JumpIndices);
+        var lookups = 0;
+        foreach (var i in indices)
+        {
+            var o = results[i];
+            Assert.Equal(lookups > 0, WasFilledAtLookup(o));
+            Assert.Equal(i, o.Int);
+            Assert.Equal($"s{i}", o.Str);
+            lookups++;
+        }
+    }
+
+    [Fact]
+    public void Indexer_TemplateThenBindLookups_FillsOnlyTheBoundObject()
+    {
+        SeedRows(10);
+        var results = _realm.All<CacheTestObject>().OrderBy(o => o.Id).AsRealmCollection();
+
+        for (var i = 0; i < 10; i++)
+        {
+            var template = results[i];
+            var bound = results[i];
+            Assert.False(WasFilledAtLookup(template));
+            Assert.Equal(i > 0, WasFilledAtLookup(bound));
+            Assert.Equal(i, bound.Int);
+            Assert.Equal($"s{i}", bound.Str);
+            Assert.Equal(i, template.Int);
+            Assert.Equal(template, bound);
+        }
+    }
+
+    [Fact]
+    public void Indexer_SingleReadPerRow_DoesNotFill()
+    {
+        SeedRows(10);
+        var results = _realm.All<CacheTestObject>().OrderBy(o => o.Id).AsRealmCollection();
+
+        for (var i = 0; i < 10; i++)
+        {
+            var o = results[i];
+            Assert.False(WasFilledAtLookup(o));
+            Assert.Equal(i, o.Int);
+        }
+
+        // Rows loaded and never read are not filled either.
+        for (var i = 0; i < 10; i++)
+        {
+            Assert.False(WasFilledAtLookup(results[i]));
+        }
+    }
+
+    [Fact]
+    public void Indexer_RowChangedAfterLookup_ReadIsCurrent()
+    {
+        SeedRows(10);
+        var results = _realm.All<CacheTestObject>().OrderBy(o => o.Id).AsRealmCollection();
+
+        for (var i = 0; i < 10; i++)
+        {
+            var o = results[i];
+            Assert.Equal(i > 0, WasFilledAtLookup(o));
+
+            // The row is materialized (and, from the second row on, cached) before this write.
+            var id = (long)i;
+            RunOnOtherThread(r => r.Write(() => r.Find<CacheTestObject>(id)!.Int += 100));
+            _realm.Refresh();
+
+            Assert.Equal(i + 100, o.Int);
+            Assert.Equal(i + 100, o.Int);
+            Assert.Equal($"s{i}", o.Str);
+        }
+    }
+
+    [Fact]
+    public void Indexer_LocalWriteAfterLookup_ReadIsCurrent()
+    {
+        SeedRows(10);
+        var accessors = _realm.All<CacheTestObject>().OrderBy(o => o.Id).ToList();
+        var results = _realm.All<CacheTestObject>().OrderBy(o => o.Id).AsRealmCollection();
+
+        for (var i = 0; i < 10; i++)
+        {
+            var o = results[i];
+            Assert.Equal(i > 0, WasFilledAtLookup(o));
+            _realm.Write(() => accessors[i].Str = $"changed{i}");
+
+            Assert.Equal($"changed{i}", o.Str);
+            Assert.Equal($"changed{i}", o.Str);
+            Assert.Equal(i, o.Int);
+        }
+    }
+
+    [Fact]
+    public void Indexer_RowDeletedAfterLookup_ReadsThrowAndLiveResultsShift()
+    {
+        SeedRows(8);
+        var results = _realm.All<CacheTestObject>().OrderBy(o => o.Id).AsRealmCollection();
+
+        CacheTestObject? four = null;
+        for (var i = 0; i < 5; i++)
+        {
+            var o = results[i];
+            Assert.Equal(i, o.Int);
+            Assert.Equal($"s{i}", o.Str);
+            four = o;
+        }
+
+        Assert.Equal(4, four!.Int);
+        RunOnOtherThread(r => r.Write(() => r.Remove(r.Find<CacheTestObject>(4L)!)));
+        _realm.Refresh();
+
+        Assert.False(four.IsValid);
+        Assert.Throws<RealmInvalidObjectException>(() => _ = four.Int);
+        Assert.Throws<RealmInvalidObjectException>(() => _ = four.Str);
+
+        Assert.Equal(7, results.Count);
+        var afterDelete = results[4];
+        Assert.True(WasFilledAtLookup(afterDelete));
+        Assert.Equal(5, afterDelete.Int);
+        Assert.Equal("s5", afterDelete.Str);
+        Assert.Equal(6, results[5].Int);
+    }
+
+    [Fact]
+    public void Indexer_RowDeletedLocally_ReadsThrow()
+    {
+        SeedRows(5);
+        var results = _realm.All<CacheTestObject>().OrderBy(o => o.Id).AsRealmCollection();
+        var objects = new List<CacheTestObject>();
+        for (var i = 0; i < 5; i++)
+        {
+            var o = results[i];
+            Assert.Equal(i, o.Int);
+            Assert.Equal(i, o.Int);
+            objects.Add(o);
+        }
+
+        _realm.Write(() => _realm.Remove(objects[3]));
+
+        Assert.Throws<RealmInvalidObjectException>(() => _ = objects[3].Int);
+        Assert.Equal(4, results.Count);
+        Assert.Equal(4, results[3].Int);
+        Assert.Equal(4, results[3].Int);
+        Assert.Throws<ArgumentOutOfRangeException>(() => results[4]);
+    }
+
+    [Fact]
+    public void Indexer_InsideWriteTransaction_ReadsAreCurrentAndNothingIsFilled()
+    {
+        SeedRows(10);
+        var results = _realm.All<CacheTestObject>().OrderBy(o => o.Id).AsRealmCollection();
+
+        _realm.Write(() =>
+        {
+            for (var i = 0; i < 10; i++)
+            {
+                var o = results[i];
+                Assert.False(WasFilledAtLookup(o));
+                Assert.Equal(i, o.Int);
+                o.Int += 1;
+                Assert.Equal(i + 1, o.Int);
+                Assert.Equal(i + 1, o.Int);
+            }
+        });
+
+        for (var i = 0; i < 10; i++)
+        {
+            var o = results[i];
+            Assert.Equal(i + 1, o.Int);
+            Assert.Equal(i + 1, o.Int);
+        }
+    }
+
+    [Fact]
+    public void Indexer_ReadingAcrossBeginAndCommitOfWrite_ValuesCorrect()
+    {
+        SeedRows(10);
+        var results = _realm.All<CacheTestObject>().OrderBy(o => o.Id).AsRealmCollection();
+
+        // Rows filled before the transaction, a transaction that changes them, rows read after the commit.
+        for (var i = 0; i < 5; i++)
+        {
+            Assert.Equal(i, results[i].Int);
+            ReadAll(results[i]);
+        }
+
+        var lastBefore = results[5];
+        _realm.Write(() =>
+        {
+            Assert.Equal(5, lastBefore.Int);
+            lastBefore.Int = 50;
+            Assert.Equal(50, results[5].Int);
+        });
+
+        Assert.Equal(50, lastBefore.Int);
+        Assert.Equal(50, lastBefore.Int);
+        Assert.Equal(50, results[5].Int);
+        Assert.Equal(6, results[6].Int);
+    }
+
+    [Fact]
+    public void Indexer_Frozen_ReadsTheFrozenVersion()
+    {
+        SeedRows(10);
+        var frozen = Freeze(_realm.All<CacheTestObject>().OrderBy(o => o.Id));
+        var frozenResults = frozen.AsRealmCollection();
+        _realm.Write(() =>
+        {
+            foreach (var o in _realm.All<CacheTestObject>())
+            {
+                o.Int = -1;
+            }
+        });
+
+        for (var i = 0; i < 10; i++)
+        {
+            var o = frozenResults[i];
+            Assert.Equal(i > 0, WasFilledAtLookup(o));
+            Assert.Equal(i, o.Int);
+            Assert.Equal($"s{i}", o.Str);
+            Assert.Equal(i, o.Int);
+        }
+    }
+
+    [Fact]
+    public void Indexer_FrozenOnOtherThread_ValuesCorrect()
+    {
+        SeedRows(10);
+        var frozenResults = Freeze(_realm.All<CacheTestObject>().OrderBy(o => o.Id)).AsRealmCollection();
+
+        // Prime the owner thread's cache, so that the other thread sees hints from a cache that is not its own (the
+        // fill must still be refused there: ObjectReadCache.For gives that thread's cache).
+        for (var i = 0; i < 10; i++)
+        {
+            var o = frozenResults[i];
+            Assert.Equal(i, o.Int);
+            Assert.Equal(i, o.Int);
+        }
+
+        var values = new List<(long Id, int Int, string? Str, bool Filled)>();
+        Exception? caught = null;
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                for (var i = 0; i < 10; i++)
+                {
+                    var o = frozenResults[i];
+                    var filled = WasFilledAtLookup(o);
+                    values.Add((o.Id, o.Int, o.Str, filled));
+                    _ = o.Int;
+                }
+            }
+            catch (Exception ex)
+            {
+                caught = ex;
+            }
+        });
+        thread.Start();
+        thread.Join();
+
+        Assert.Null(caught);
+        Assert.Equal(10, values.Count);
+        for (var i = 0; i < 10; i++)
+        {
+            Assert.Equal(((long)i, i, $"s{i}", false), values[i]);
+        }
+    }
+
+    [Fact]
+    public void Indexer_LiveResultsFromOtherThread_StillThrows()
+    {
+        SeedRows(5);
+        var results = _realm.All<CacheTestObject>().OrderBy(o => o.Id).AsRealmCollection();
+        for (var i = 0; i < 5; i++)
+        {
+            var o = results[i];
+            Assert.Equal(i, o.Int);
+            Assert.Equal(i, o.Int);
+        }
+
+        Exception? caught = null;
+        var thread = new Thread(() => caught = Record.Exception(() => _ = results[2]));
+        thread.Start();
+        thread.Join();
+
+        var ex = Assert.IsType<RealmException>(caught);
+        Assert.Contains("incorrect thread", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Indexer_InterleavedWithEnumerationAndOtherResults_ValuesCorrect()
+    {
+        SeedRows(20);
+        var ascending = _realm.All<CacheTestObject>().OrderBy(o => o.Id).AsRealmCollection();
+        var descending = _realm.All<CacheTestObject>().OrderByDescending(o => o.Id).AsRealmCollection();
+
+        var i = 0;
+        foreach (var e in _realm.All<CacheTestObject>().OrderBy(o => o.Id))
+        {
+            var a = ascending[i];
+            var d = descending[i];
+            Assert.Equal(i, e.Int);
+            Assert.Equal(i, a.Int);
+            Assert.Equal(19 - i, d.Int);
+            Assert.Equal($"s{i}", a.Str);
+            Assert.Equal($"s{19 - i}", d.Str);
+            Assert.Equal($"s{i}", e.Str);
+            i++;
+        }
+
+        Assert.Equal(20, i);
+    }
+
+    [Fact]
+    public void Indexer_RealmDisposed_LookupsAndReadsThrow()
+    {
+        SeedRows(5);
+        var realm = GetRealm(_configuration);
+        var results = realm.All<CacheTestObject>().OrderBy(o => o.Id).AsRealmCollection();
+        var objects = new List<CacheTestObject>();
+        for (var i = 0; i < 3; i++)
+        {
+            var o = results[i];
+            Assert.Equal(i, o.Int);
+            Assert.Equal(i, o.Int);
+            objects.Add(o);
+        }
+
+        realm.Dispose();
+
+        Assert.Throws<RealmClosedException>(() => _ = objects[2].Int);
+        Assert.Throws<RealmClosedException>(() => results[3]);
+    }
+
+    // 50 rows with a value of every cached kind (and nulls), checked by AssertVariedRow.
+    private void SeedVariedRows()
+    {
+        var target = _realm.Write(() => _realm.Add(new CacheTestTarget { Int = 99 }));
+        _realm.Write(() =>
+        {
+            for (var i = 0; i < 50; i++)
+            {
+                _realm.Add(new CacheTestObject
+                {
+                    Id = i,
+                    Int = i,
+                    NullableInt = i % 3 == 0 ? null : i,
+                    Str = i % 4 == 0 ? null : $"s{i}",
+                    Str2 = $"t{i}",
+                    Dbl = i + 0.5,
+                    Dec = i + 0.25m,
+                    Flag = i % 2 == 0,
+                    Date = new DateTimeOffset(2000 + i, 1, 1, 0, 0, 0, TimeSpan.Zero),
+                    Mixed = (i % 5) switch
+                    {
+                        0 => i,
+                        1 => $"m{i}",
+                        2 => target,
+                        3 => new byte[] { (byte)i },
+                        _ => RealmValue.Null,
+                    },
+                    Counter = i * 2,
+                    Bytes = new[] { (byte)i },
+                });
+            }
+        });
+    }
+
+    private static void AssertVariedRow(CacheTestObject o)
+    {
+        var i = (int)o.Id;
+        Assert.Equal(i, o.Int);
+        Assert.Equal(i % 3 == 0 ? null : i, o.NullableInt);
+        Assert.Equal(i % 4 == 0 ? null : $"s{i}", o.Str);
+        Assert.Equal($"t{i}", o.Str2);
+        Assert.Equal(i + 0.5, o.Dbl);
+        Assert.Equal(i + 0.25m, o.Dec);
+        Assert.Equal(i % 2 == 0, o.Flag);
+        Assert.Equal(new DateTimeOffset(2000 + i, 1, 1, 0, 0, 0, TimeSpan.Zero), o.Date);
+        Assert.Equal(i * 2, (int)o.Counter);
+        Assert.Equal(new[] { (byte)i }, o.Bytes);
+        switch (i % 5)
+        {
+            case 0: Assert.Equal(i, o.Mixed.AsInt32()); break;
+            case 1: Assert.Equal($"m{i}", o.Mixed.AsString()); break;
+            case 2: Assert.Equal(99, o.Mixed.AsRealmObject<CacheTestTarget>().Int); break;
+            case 3: Assert.Equal(new[] { (byte)i }, o.Mixed.AsData()); break;
+            default: Assert.Equal(RealmValueType.Null, o.Mixed.Type); break;
+        }
+    }
+
+    // Whether the indexer filled the read cache while it materialized obj (RealmResults.GetValueAtIndex).
+    private static bool WasFilledAtLookup(IRealmObjectBase obj) => ObjectReadCache.Current.Contains(obj.GetObjectHandle()!);
 
     private void SeedRows(int count)
     {

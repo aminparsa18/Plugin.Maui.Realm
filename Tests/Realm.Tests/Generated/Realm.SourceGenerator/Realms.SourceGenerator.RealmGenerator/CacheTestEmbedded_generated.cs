@@ -3,6 +3,7 @@
 
 using Realms;
 using Realms.Exceptions;
+using Realms.Extensions;
 using Realms.Schema;
 using Realms.Tests.Database;
 using Realms.Weaving;

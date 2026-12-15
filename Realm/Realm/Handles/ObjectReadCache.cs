@@ -133,6 +133,11 @@ internal sealed unsafe class ObjectReadCache
     }
 
     /// <summary>
+    /// Gets whether <paramref name="handle"/> has an entry (filled, possibly stale). For tests of when entries are filled.
+    /// </summary>
+    internal bool Contains(ObjectHandle handle) => ReferenceEquals(_first.Handle, handle) || ReferenceEquals(_second.Handle, handle);
+
+    /// <summary>
     /// Materializes the object at <paramref name="index"/> of <paramref name="results"/> (results of objects of
     /// <paramref name="metadata"/>'s type) and fills an entry with its values, in one native call.
     /// </summary>

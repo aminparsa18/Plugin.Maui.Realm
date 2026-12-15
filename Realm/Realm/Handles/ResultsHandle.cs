@@ -128,6 +128,19 @@ internal class ResultsHandle : CollectionHandleBase
     }
 
     /// <summary>
+    /// Gets the handle of the object at <paramref name="index"/> in results of objects, or <c>null</c> where the
+    /// results hold no object (a row deleted from a snapshot, a null value of a dictionary).
+    /// </summary>
+    public ObjectHandle? GetObjectHandleAtIndex(int index, Realm realm)
+    {
+        EnsureIsOpen();
+
+        NativeMethods.get_value(this, (IntPtr)index, out var result, out var ex);
+        ex.ThrowIfNecessary();
+        return result.TryGetObjectHandle(realm, out var handle) ? handle : null;
+    }
+
+    /// <summary>
     /// Gets the object at <paramref name="index"/> in results of objects, with the values of its properties at
     /// <paramref name="propertyIndices"/> read into <paramref name="values"/> in the same native call
     /// (results_get_object_values). String values point into the Realm file: copy them before the next call into the Realm.
