@@ -241,6 +241,13 @@ public abstract class RealmCollectionBase<T>
 
     protected abstract T GetValueAtIndex(int index);
 
+    /// <summary>
+    /// Gets the element at <paramref name="index"/> for an <see cref="Enumerator"/>, which passes the handle of the
+    /// object it returned last in <paramref name="previous"/> and the read cache of the thread it was created on
+    /// (results use them to fill the read cache while they materialize rows that are being read).
+    /// </summary>
+    internal virtual T GetValueForEnumerator(int index, ref ObjectHandle? previous, ObjectReadCache readCache) => this[index];
+
     protected void AddToRealmIfNecessary(in RealmValue value)
     {
         if (value.Type != RealmValueType.Object)
@@ -602,6 +609,11 @@ public abstract class RealmCollectionBase<T>
         private readonly bool _shouldDisposeHandle;
         private int _index;
 
+        // The handle of the object Current returned last, and the read cache of the thread the enumerator was created
+        // on, read once because a thread-static read costs more than the per-row check (see GetValueForEnumerator).
+        private readonly ObjectReadCache _readCache = ObjectReadCache.Current;
+        private ObjectHandle? _previous;
+
         internal Enumerator(RealmCollectionBase<T> parent)
         {
             _index = -1;
@@ -613,7 +625,7 @@ public abstract class RealmCollectionBase<T>
             _enumerating = _shouldDisposeHandle ? new RealmResults<T>(parent.Realm, parent.Handle.Value.Snapshot(), parent.Metadata!) : parent;
         }
 
-        public T Current => _enumerating[_index];
+        public T Current => _enumerating.GetValueForEnumerator(_index, ref _previous, _readCache);
 
         object? IEnumerator.Current => Current;
 
@@ -632,10 +644,12 @@ public abstract class RealmCollectionBase<T>
         public void Reset()
         {
             _index = -1; // by definition BEFORE first item
+            _previous = null;
         }
 
         public void Dispose()
         {
+            _previous = null;
             if (_shouldDisposeHandle)
             {
                 _enumerating.Handle.Value.Close();

@@ -807,6 +807,270 @@ public class ObjectReadCacheTests : RealmInstanceTest
         Assert.Equal("one", a.Str);
     }
 
+    // Enumerating results fills the cache while it materializes a row once the previous row was read twice
+    // (RealmResults.GetValueForEnumerator). The tests below read every row twice so that path is taken from the
+    // second row on, and compare with values computed without Realm.
+    [Fact]
+    public void Enumerate_ReadingEveryRowTwice_ValuesCorrect()
+    {
+        var target = _realm.Write(() => _realm.Add(new CacheTestTarget { Int = 99 }));
+        _realm.Write(() =>
+        {
+            for (var i = 0; i < 50; i++)
+            {
+                _realm.Add(new CacheTestObject
+                {
+                    Id = i,
+                    Int = i,
+                    NullableInt = i % 3 == 0 ? null : i,
+                    Str = i % 4 == 0 ? null : $"s{i}",
+                    Str2 = $"t{i}",
+                    Dbl = i + 0.5,
+                    Dec = i + 0.25m,
+                    Flag = i % 2 == 0,
+                    Date = new DateTimeOffset(2000 + i, 1, 1, 0, 0, 0, TimeSpan.Zero),
+                    Mixed = (i % 5) switch
+                    {
+                        0 => i,
+                        1 => $"m{i}",
+                        2 => target,
+                        3 => new byte[] { (byte)i },
+                        _ => RealmValue.Null,
+                    },
+                    Counter = i * 2,
+                    Bytes = new[] { (byte)i },
+                });
+            }
+        });
+
+        var seen = 0;
+        foreach (var o in _realm.All<CacheTestObject>().OrderBy(o => o.Id))
+        {
+            for (var pass = 0; pass < 2; pass++)
+            {
+                var i = (int)o.Id;
+                Assert.Equal(i, o.Int);
+                Assert.Equal(i % 3 == 0 ? null : i, o.NullableInt);
+                Assert.Equal(i % 4 == 0 ? null : $"s{i}", o.Str);
+                Assert.Equal($"t{i}", o.Str2);
+                Assert.Equal(i + 0.5, o.Dbl);
+                Assert.Equal(i + 0.25m, o.Dec);
+                Assert.Equal(i % 2 == 0, o.Flag);
+                Assert.Equal(new DateTimeOffset(2000 + i, 1, 1, 0, 0, 0, TimeSpan.Zero), o.Date);
+                Assert.Equal(i * 2, (int)o.Counter);
+                Assert.Equal(new[] { (byte)i }, o.Bytes);
+                switch (i % 5)
+                {
+                    case 0: Assert.Equal(i, o.Mixed.AsInt32()); break;
+                    case 1: Assert.Equal($"m{i}", o.Mixed.AsString()); break;
+                    case 2: Assert.Equal(99, o.Mixed.AsRealmObject<CacheTestTarget>().Int); break;
+                    case 3: Assert.Equal(new[] { (byte)i }, o.Mixed.AsData()); break;
+                    default: Assert.Equal(RealmValueType.Null, o.Mixed.Type); break;
+                }
+            }
+
+            seen++;
+        }
+
+        Assert.Equal(50, seen);
+    }
+
+    [Fact]
+    public void Enumerate_RowChangedAfterMaterialization_ReadIsCurrent()
+    {
+        SeedRows(10);
+
+        var objects = new List<CacheTestObject>();
+        foreach (var o in _realm.All<CacheTestObject>().OrderBy(o => o.Id))
+        {
+            objects.Add(o);
+
+            // The row is materialized (and, from the second row on, cached) before this write.
+            var id = o.Id;
+            RunOnOtherThread(r => r.Write(() => r.Find<CacheTestObject>(id)!.Int += 100));
+            _realm.Refresh();
+
+            Assert.Equal((int)o.Id + 100, o.Int);
+            Assert.Equal((int)o.Id + 100, o.Int);
+            Assert.Equal($"s{o.Id}", o.Str);
+        }
+
+        Assert.Equal(10, objects.Count);
+    }
+
+    [Fact]
+    public void Enumerate_LocalWriteAfterMaterialization_ReadIsCurrent()
+    {
+        SeedRows(10);
+        var accessors = _realm.All<CacheTestObject>().OrderBy(o => o.Id).ToList();
+
+        foreach (var o in _realm.All<CacheTestObject>().OrderBy(o => o.Id))
+        {
+            // o was materialized (and, from the second row on, cached) before this write through another accessor.
+            _realm.Write(() => accessors[(int)o.Id].Str = $"changed{o.Id}");
+
+            Assert.Equal($"changed{o.Id}", o.Str);
+            Assert.Equal($"changed{o.Id}", o.Str);
+            Assert.Equal((int)o.Id, o.Int);
+        }
+    }
+
+    [Fact]
+    public void Enumerate_RowDeletedDuringEnumeration_SameResultWithAndWithoutPrefetch()
+    {
+        CacheTestObject?[] Enumerate(int readsPerRow)
+        {
+            _realm.Write(() => _realm.RemoveAll<CacheTestObject>());
+            SeedRows(8);
+
+            var items = new List<CacheTestObject?>();
+            foreach (var o in _realm.All<CacheTestObject>().OrderBy(o => o.Id))
+            {
+                items.Add(o);
+                if (o is null || !o.IsValid)
+                {
+                    continue;
+                }
+
+                for (var r = 0; r < readsPerRow; r++)
+                {
+                    Assert.Equal((int)o.Id, o.Int);
+                }
+
+                if (o.Id == 2)
+                {
+                    RunOnOtherThread(r => r.Write(() => r.Remove(r.Find<CacheTestObject>(4L)!)));
+                    _realm.Refresh();
+                }
+            }
+
+            return items.ToArray();
+        }
+
+        var plain = Enumerate(readsPerRow: 1).Select(o => o?.IsValid == true).ToArray();
+        var prefetched = Enumerate(readsPerRow: 2).Select(o => o?.IsValid == true).ToArray();
+        Assert.Equal(plain, prefetched);
+        Assert.False(prefetched[4]);
+    }
+
+    [Fact]
+    public void Enumerate_InsideWriteTransaction_ReadsAreCurrent()
+    {
+        SeedRows(10);
+
+        _realm.Write(() =>
+        {
+            foreach (var o in _realm.All<CacheTestObject>().OrderBy(o => o.Id))
+            {
+                Assert.Equal((int)o.Id, o.Int);
+                o.Int += 1;
+                Assert.Equal((int)o.Id + 1, o.Int);
+                Assert.Equal((int)o.Id + 1, o.Int);
+            }
+        });
+
+        foreach (var o in _realm.All<CacheTestObject>().OrderBy(o => o.Id))
+        {
+            Assert.Equal((int)o.Id + 1, o.Int);
+            Assert.Equal((int)o.Id + 1, o.Int);
+        }
+    }
+
+    [Fact]
+    public void Enumerate_Frozen_ReadsTheFrozenVersion()
+    {
+        SeedRows(10);
+        var frozen = _realm.All<CacheTestObject>().OrderBy(o => o.Id).Freeze();
+        _realm.Write(() =>
+        {
+            foreach (var o in _realm.All<CacheTestObject>())
+            {
+                o.Int = -1;
+            }
+        });
+
+        var count = 0;
+        foreach (var o in frozen)
+        {
+            Assert.Equal((int)o.Id, o.Int);
+            Assert.Equal($"s{o.Id}", o.Str);
+            Assert.Equal((int)o.Id, o.Int);
+            count++;
+        }
+
+        Assert.Equal(10, count);
+    }
+
+    [Fact]
+    public void Enumerate_TwoInterleavedEnumerations_ValuesCorrect()
+    {
+        SeedRows(20);
+        var query = _realm.All<CacheTestObject>().OrderBy(o => o.Id);
+        var descending = _realm.All<CacheTestObject>().OrderByDescending(o => o.Id);
+
+        foreach (var (a, b) in query.AsEnumerable().Zip(descending.AsEnumerable()))
+        {
+            Assert.Equal((int)a.Id, a.Int);
+            Assert.Equal((int)b.Id, b.Int);
+            Assert.Equal($"s{a.Id}", a.Str);
+            Assert.Equal($"s{b.Id}", b.Str);
+            Assert.Equal(19 - a.Id, b.Id);
+        }
+    }
+
+    [Fact]
+    public void Enumerate_CurrentReadTwice_ReturnsSameRow()
+    {
+        SeedRows(5);
+        using var enumerator = _realm.All<CacheTestObject>().OrderBy(o => o.Id).GetEnumerator();
+        var expected = 0;
+        while (enumerator.MoveNext())
+        {
+            var first = enumerator.Current;
+            Assert.Equal(expected, first.Int);
+            Assert.Equal(expected, first.Int);
+            var second = enumerator.Current;
+            Assert.Equal(expected, second.Int);
+            Assert.Equal($"s{expected}", second.Str);
+            Assert.Equal(first, second);
+            expected++;
+        }
+
+        Assert.Equal(5, expected);
+    }
+
+    [Fact]
+    public void Enumerate_RealmDisposedDuringEnumeration_StopsAndReadsThrow()
+    {
+        SeedRows(5);
+        var realm = GetRealm(_configuration);
+        var seen = new List<CacheTestObject>();
+        foreach (var o in realm.All<CacheTestObject>().OrderBy(o => o.Id))
+        {
+            seen.Add(o);
+            _ = o.Int;
+            _ = o.Int;
+            if (o.Id == 2)
+            {
+                realm.Dispose();
+            }
+        }
+
+        Assert.Equal(3, seen.Count);
+        Assert.Throws<RealmClosedException>(() => _ = seen[2].Int);
+    }
+
+    private void SeedRows(int count)
+    {
+        _realm.Write(() =>
+        {
+            for (var i = 0; i < count; i++)
+            {
+                _realm.Add(new CacheTestObject { Id = i, Int = i, Str = $"s{i}" });
+            }
+        });
+    }
+
     private static void ReadAll(CacheTestObject obj)
     {
         _ = obj.Int;

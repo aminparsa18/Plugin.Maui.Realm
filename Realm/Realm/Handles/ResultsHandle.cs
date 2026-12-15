@@ -33,6 +33,10 @@ internal class ResultsHandle : CollectionHandleBase
         [DllImport(InteropConfig.DLL_NAME, EntryPoint = "results_get_value", CallingConvention = CallingConvention.Cdecl)]
         public static extern void get_value(ResultsHandle results, IntPtr link_ndx, out PrimitiveValue value, out NativeException ex);
 
+        [DllImport(InteropConfig.DLL_NAME, EntryPoint = "results_get_object_values", CallingConvention = CallingConvention.Cdecl)]
+        public static extern unsafe ulong get_object_values(ResultsHandle results, IntPtr ndx, out PrimitiveValue value,
+            IntPtr* propertyIndices, IntPtr count, PrimitiveValue* values, out ulong* versioningCounters, out NativeException ex);
+
         [DllImport(InteropConfig.DLL_NAME, EntryPoint = "results_get_aggregate", CallingConvention = CallingConvention.Cdecl)]
         public static extern int get_aggregate(ResultsHandle results, IntPtr property_ndx, int op, out PrimitiveValue value, out NativeException ex);
 
@@ -121,6 +125,30 @@ internal class ResultsHandle : CollectionHandleBase
         NativeMethods.get_value(this, (IntPtr)index, out var result, out var ex);
         ex.ThrowIfNecessary();
         return new RealmValue(result, realm);
+    }
+
+    /// <summary>
+    /// Gets the object at <paramref name="index"/> in results of objects, with the values of its properties at
+    /// <paramref name="propertyIndices"/> read into <paramref name="values"/> in the same native call
+    /// (results_get_object_values). String values point into the Realm file: copy them before the next call into the Realm.
+    /// </summary>
+    /// <returns>
+    /// The current sum of the table's versioning counters (see <see cref="ObjectHandle.GetValues"/>). When the row no
+    /// longer exists, <paramref name="value"/> is null and <paramref name="values"/> is untouched.
+    /// </returns>
+    public unsafe ulong GetObjectWithValues(int index, out PrimitiveValue value, IntPtr[] propertyIndices, PrimitiveValue[] values, out ulong* versioningCounters)
+    {
+        EnsureIsOpen();
+
+        ulong token;
+        fixed (IntPtr* indicesPtr = propertyIndices)
+        fixed (PrimitiveValue* valuesPtr = values)
+        {
+            token = NativeMethods.get_object_values(this, (IntPtr)index, out value, indicesPtr, (IntPtr)propertyIndices.Length, valuesPtr, out versioningCounters, out var ex);
+            ex.ThrowIfNecessary();
+        }
+
+        return token;
     }
 
     /// <summary>

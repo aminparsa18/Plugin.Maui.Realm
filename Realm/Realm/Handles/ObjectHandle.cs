@@ -167,13 +167,11 @@ internal class ObjectHandle : NotifiableObjectHandleBase
     private RealmValue GetValue(IntPtr propertyIndex, int slot, Metadata metadata, Realm realm)
     {
         // The read cache (see ObjectReadCache): a row whose properties are read more than once is read in one native
-        // call and served from the thread's cache while core's versioning counters for its table are unchanged. Only
-        // on the owning thread (other threads go to native, which throws as before) or a frozen Realm, and not inside
-        // a managed write transaction, where nearly every write moves the counters.
+        // call and served from the thread's cache while core's versioning counters for its table are unchanged (see
+        // ObjectReadCache.For for when the cache is used).
         if (slot >= 0)
         {
-            var readCache = ObjectReadCache.Current;
-            if ((realm.IsFrozen || (realm.OwnerReadCache == readCache && !realm.HasActiveTransaction)) &&
+            if (ObjectReadCache.For(realm) is { } readCache &&
                 readCache.TryGet(this, metadata, slot, out var cachedValue, out var cachedString))
             {
                 return cachedValue.Type == RealmValueType.String

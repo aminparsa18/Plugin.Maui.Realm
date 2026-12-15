@@ -34,6 +34,12 @@ namespace Realms;
 /// nothing but the strings it copies.
 /// </para>
 /// <para>
+/// Enumerating results can fill an entry while it materializes a row (<see cref="FillFromResults"/>, one native call
+/// for the row and its values), so that the first read of the row is a hit too. The enumerator does that only after
+/// the previous row was read at least twice (<see cref="WasReadTwice"/>), so loading rows without reading them costs
+/// nothing extra.
+/// </para>
+/// <para>
 /// An entry is valid while the sum of core's versioning counters for the object's table is the one it was filled at
 /// (Allocator::VersioningCounters): every write to the table's rows moves the content counter, an advance or rollback
 /// of the Realm moves the storage counter, and a detach of the table (closing the Realm) moves the instance counter.
@@ -72,6 +78,17 @@ internal sealed unsafe class ObjectReadCache
     public static ObjectReadCache Current => _current ??= new ObjectReadCache();
 
     /// <summary>
+    /// Gets the calling thread's cache if objects of <paramref name="realm"/> may be served from it: the Realm is frozen,
+    /// or this is its own thread and no managed write transaction is open (nearly every write moves the counters).
+    /// Other threads go to native, which throws as before.
+    /// </summary>
+    public static ObjectReadCache? For(Realm realm)
+    {
+        var current = Current;
+        return realm.IsFrozen || (realm.OwnerReadCache == current && !realm.HasActiveTransaction) ? current : null;
+    }
+
+    /// <summary>
     /// Gets a cached value of <paramref name="handle"/>'s property at <paramref name="slot"/> (see
     /// <see cref="Metadata.GetPropertyIndex(string, out int)"/>), filling the cache when the object is read the second time.
     /// </summary>
@@ -89,18 +106,58 @@ internal sealed unsafe class ObjectReadCache
                 return false;
             }
 
-            entry = _nextToReplace;
-            _nextToReplace = entry == _first ? _second : _first;
+            entry = TakeNextEntry();
             Fill(entry, handle, metadata);
+            entry.Reads = 1; // the read that went to native
         }
         else if (entry.CurrentToken() != entry.Token)
         {
             Fill(entry, handle, metadata);
         }
 
+        entry.Reads++;
+
         value = entry.Values[slot];
         stringValue = entry.Strings[slot];
         return value.Type != NotCachedType;
+    }
+
+    /// <summary>
+    /// Gets whether <paramref name="handle"/> is cached and was read at least twice since it was cached (counting the
+    /// read that preceded the fill). Tells an enumerator that the rows it materializes are being read.
+    /// </summary>
+    public bool WasReadTwice(ObjectHandle handle)
+    {
+        var entry = ReferenceEquals(_first.Handle, handle) ? _first : ReferenceEquals(_second.Handle, handle) ? _second : null;
+        return entry?.Reads >= 2;
+    }
+
+    /// <summary>
+    /// Materializes the object at <paramref name="index"/> of <paramref name="results"/> (results of objects of
+    /// <paramref name="metadata"/>'s type) and fills an entry with its values, in one native call.
+    /// </summary>
+    /// <returns>The object's handle, or <c>null</c> if the row no longer exists.</returns>
+    public ObjectHandle? FillFromResults(ResultsHandle results, int index, Metadata metadata, Realm realm)
+    {
+        var entry = TakeNextEntry();
+        _readOnce = null;
+        entry.Clear();
+
+        var indices = metadata.CachedPropertyIndices;
+        EnsureCapacity(entry, indices.Length);
+
+        var token = results.GetObjectWithValues(index, out var value, indices, entry.Values, out var counters);
+        if (!value.TryGetObjectHandle(realm, out var handle))
+        {
+            return null;
+        }
+
+        CopyStrings(entry, indices.Length);
+
+        entry.Counters = counters;
+        entry.Token = token;
+        entry.Handle = handle;
+        return handle;
     }
 
     /// <summary>
@@ -123,26 +180,41 @@ internal sealed unsafe class ObjectReadCache
         entry.Clear();
 
         var indices = metadata.CachedPropertyIndices;
-        var count = indices.Length;
+        EnsureCapacity(entry, indices.Length);
+
+        var token = handle.GetValues(indices, entry.Values, out var counters);
+        CopyStrings(entry, indices.Length);
+
+        entry.Counters = counters;
+        entry.Token = token;
+        entry.Handle = handle;
+    }
+
+    private Entry TakeNextEntry()
+    {
+        var entry = _nextToReplace;
+        _nextToReplace = entry == _first ? _second : _first;
+        return entry;
+    }
+
+    private static void EnsureCapacity(Entry entry, int count)
+    {
         if (entry.Values.Length < count)
         {
             entry.Values = new PrimitiveValue[count];
             entry.Strings = new string?[count];
         }
+    }
 
-        var token = handle.GetValues(indices, entry.Values, out var counters);
-
-        // Copy the strings before anything else calls into the Realm: they point into the file.
+    // Copies the strings before anything else calls into the Realm: they point into the file.
+    private static void CopyStrings(Entry entry, int count)
+    {
         var values = entry.Values;
         var strings = entry.Strings;
         for (var i = 0; i < count; i++)
         {
             strings[i] = values[i].Type == RealmValueType.String ? values[i].AsString() : null;
         }
-
-        entry.Counters = counters;
-        entry.Token = token;
-        entry.Handle = handle;
     }
 
     private sealed class Entry
@@ -150,6 +222,9 @@ internal sealed unsafe class ObjectReadCache
         public ObjectHandle? Handle;
         public ulong* Counters;
         public ulong Token;
+
+        // Reads served for Handle since it was cached (see WasReadTwice).
+        public int Reads;
         public PrimitiveValue[] Values = Array.Empty<PrimitiveValue>();
         public string?[] Strings = Array.Empty<string?>();
 
@@ -163,6 +238,7 @@ internal sealed unsafe class ObjectReadCache
             Handle = null;
             Counters = null;
             Token = 0;
+            Reads = 0;
         }
     }
 }

@@ -78,6 +78,31 @@ internal class RealmResults<T> : RealmCollectionBase<T>, IOrderedQueryable<T>, I
 
     protected override T GetValueAtIndex(int index) => ResultsHandle.GetValueAtIndex(index, Realm).As<T>();
 
+    // Once the previous row was read at least twice through the read cache, rows are materialized together with their
+    // values (see ObjectReadCache.FillFromResults): one native call instead of three (the row, the first read, the
+    // fill). Rows loaded without reads, or read once, take the plain path.
+    // The cheap check comes first: WasReadTwice is two reference compares, ObjectReadCache.For reads a thread-static.
+    // readCache is only a hint (the thread the enumerator was created on); For decides whether it may be used.
+    internal override T GetValueForEnumerator(int index, ref ObjectHandle? previous, ObjectReadCache readCache)
+    {
+        if (index < 0 || Metadata is not { } metadata)
+        {
+            return base.GetValueForEnumerator(index, ref previous, readCache);
+        }
+
+        var realm = Realm;
+        if (previous is not null && readCache.WasReadTwice(previous) && ObjectReadCache.For(realm) == readCache)
+        {
+            var handle = readCache.FillFromResults(ResultsHandle, index, metadata, realm);
+            previous = handle;
+            return handle is null ? default! : (T)realm.MakeObject(metadata, handle);
+        }
+
+        var result = GetValueAtIndex(index);
+        previous = (result as IRealmObjectBase)?.Accessor is ManagedAccessor accessor ? accessor.ObjectHandle : null;
+        return result;
+    }
+
     public override int IndexOf(T? value)
     {
         var realmValue = Operator.Convert<T?, RealmValue>(value!);
