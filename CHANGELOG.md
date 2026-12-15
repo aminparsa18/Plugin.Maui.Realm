@@ -11,6 +11,15 @@ All notable changes to Plugin.Maui.Realm are documented in this file. The format
   model's properties were numeric (the switch expression took the arms' common type). Each value now keeps its type.
 
 ### Changed
+- Reading results through the list indexer (`results[i]`, `IList.this[int]`, which a MAUI `CollectionView` uses for its
+  `ItemsSource`) fills the read cache the way enumeration does: once one of the last two objects the indexer returned
+  was read at least twice, the next one is materialized together with its values in one native call. When the same
+  index is looked up twice in a row (iOS's `CollectionView` looks each row up once to pick the cell template and once
+  to bind it; Android does the same with a `DataTemplateSelector`), only the second lookup loads values. A plain lookup
+  now builds the object directly from the native handle. On an iPhone 14 Plus, reading every column of each row through
+  the indexer is 2 to 5% faster, and 7 to 8% faster with iOS's two lookups per row; lookups without reads, or with one
+  read per row, cost the same as before, with no change in allocations (A/B, see
+  `Tests/Benchmarks/results/2026-12-15-iphone14plus-indexer`).
 - Enumerating results and reading several properties of each object in the loop makes one native call per object
   instead of three: once the previous object was read at least twice, the next one is materialized together with its
   values, which fill the read cache. Loading objects without reading them, or reading one property each, takes the old
