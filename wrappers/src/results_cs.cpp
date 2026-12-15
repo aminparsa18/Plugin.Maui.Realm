@@ -31,6 +31,7 @@
 #include "filter.hpp"
 #include "marshalling.hpp"
 #include "notifications_cs.hpp"
+#include "object_cs.hpp"
 #include "schema_cs.hpp"
 #include "realm_export_decls.hpp"
 
@@ -120,6 +121,33 @@ REALM_EXPORT void results_get_value(Results& results, size_t ndx, realm_value_t*
                 *value = to_capi(std::move(val));
             }
         }
+    });
+}
+
+// results_get_value for results of objects, plus the row's cacheable values for the managed read cache in the same
+// call (see object_get_values for property_ndxs, out, counters and the return value). A row that no longer exists
+// (in a snapshot) gives a null *value, leaves out untouched and returns 0.
+REALM_EXPORT uint64_t results_get_object_values(Results& results, size_t ndx, realm_value_t* value,
+                                                const size_t* property_ndxs, size_t count, realm_value_t* out,
+                                                const Allocator::VersioningCounters** counters,
+                                                NativeException::Marshallable& ex)
+{
+    return handle_errors(ex, [&]() -> uint64_t {
+        results.get_realm()->verify_thread();
+
+        const size_t size = results.size();
+        if (ndx >= size)
+            throw IndexOutOfRangeException("Get from RealmResults", ndx, size);
+
+        auto obj = results.get<Obj>(ndx);
+        if (!obj) {
+            *value = realm_value_t{};
+            return 0;
+        }
+
+        const uint64_t token = get_cacheable_values(obj, results.get_object_schema(), property_ndxs, count, out, counters);
+        *value = to_capi(std::move(obj), results.get_realm());
+        return token;
     });
 }
 

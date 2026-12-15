@@ -34,6 +34,38 @@ namespace realm::binding {
 // side knows it as ObjectHandle.NotCachedType.
 constexpr auto RLM_TYPE_NOT_CACHED = realm_value_type(0xFF);
 
+uint64_t get_cacheable_values(const Obj& obj, const ObjectSchema& schema, const size_t* property_ndxs, size_t count,
+                              realm_value_t* out, const Allocator::VersioningCounters** counters)
+{
+    const auto& properties = schema.persisted_properties;
+    for (size_t i = 0; i < count; ++i) {
+        Mixed val = obj.get_any(properties[property_ndxs[i]].column_key);
+        if (!val.is_null()) {
+            switch (val.get_type()) {
+                case type_Binary:
+                case type_Link:
+                case type_TypedLink:
+                case type_List:
+                case type_Dictionary:
+                case type_Set:
+                    out[i] = realm_value_t{};
+                    out[i].type = RLM_TYPE_NOT_CACHED;
+                    continue;
+                default:
+                    break;
+            }
+        }
+
+        out[i] = to_capi(val);
+    }
+
+    const auto& versioning = obj.get_table()->get_alloc().get_versioning_counters();
+    *counters = &versioning;
+    return versioning.content.load(std::memory_order_relaxed) +
+           versioning.storage.load(std::memory_order_relaxed) +
+           versioning.instance.load(std::memory_order_relaxed);
+}
+
 REALM_FORCEINLINE KeyPathArray construct_key_path_array(const ObjectSchema& object)
 {
     KeyPathArray keyPathArray;
@@ -146,34 +178,7 @@ extern "C" {
         return handle_errors(ex, [&]() -> uint64_t {
             verify_can_get(object);
 
-            const Obj& obj = object.get_obj();
-            const auto& properties = object.get_object_schema().persisted_properties;
-            for (size_t i = 0; i < count; ++i) {
-                Mixed val = obj.get_any(properties[property_ndxs[i]].column_key);
-                if (!val.is_null()) {
-                    switch (val.get_type()) {
-                        case type_Binary:
-                        case type_Link:
-                        case type_TypedLink:
-                        case type_List:
-                        case type_Dictionary:
-                        case type_Set:
-                            out[i] = realm_value_t{};
-                            out[i].type = RLM_TYPE_NOT_CACHED;
-                            continue;
-                        default:
-                            break;
-                    }
-                }
-
-                out[i] = to_capi(val);
-            }
-
-            const auto& versioning = obj.get_table()->get_alloc().get_versioning_counters();
-            *counters = &versioning;
-            return versioning.content.load(std::memory_order_relaxed) +
-                   versioning.storage.load(std::memory_order_relaxed) +
-                   versioning.instance.load(std::memory_order_relaxed);
+            return get_cacheable_values(object.get_obj(), object.get_object_schema(), property_ndxs, count, out, counters);
         });
     }
 

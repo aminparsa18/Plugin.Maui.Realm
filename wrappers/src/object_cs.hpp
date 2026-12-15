@@ -16,8 +16,11 @@
 //
 ////////////////////////////////////////////////////////////////////////////
 
+#pragma once
+
 #include "shared_realm_cs.hpp"
 #include "error_handling.hpp"
+#include "marshalling.hpp"
 
 #include <realm/object-store/object_accessor.hpp>
 
@@ -51,5 +54,11 @@ namespace realm {
 
     inline const ColKey get_column_key(const Object& object, const size_t property_index) {
          return get_property(object, property_index).column_key;
+    }
+
+    namespace binding {
+        // Reads the cacheable properties of obj for the managed read cache (ObjectReadCache); see object_get_values.
+        uint64_t get_cacheable_values(const Obj& obj, const ObjectSchema& schema, const size_t* property_ndxs, size_t count,
+                                      realm_value_t* out, const Allocator::VersioningCounters** counters);
     }
 }
