@@ -71,6 +71,50 @@ A and B are medians over the 3 launches. `python3 ../2026-12-14-iphone14plus-rea
 - **Reading after `ToList` or in a `foreach`** is 5 to 9% faster: the per-row native object was a smaller share of those.
 - **Allocations** grow by 16 bytes per row: the handle's table key, object key and state. For example, `ToList` of 10,000 rows allocates 1,764,248 B against 1,602,166 B. The 3 rounds ran with a first cut of the handle that used 24 bytes; `raw/final-B` is the final handle (one launch of `EnumerateAllComparison` and the breakdown), at the same speed.
 
+## Why B shows more Gen1/Gen2 collections, and why that is acceptable
+
+BenchmarkDotNet reports more Gen1/Gen2 collections for B: for example, `ToList` of 10,000 rows went from about 250 to 492 per 1,000 operations, and `RowCostBreakdown` case 3 (handles kept) from 31 to 199. Gen0 rose only about 5%. Measured on 2026-12-17 on the same phone with `GcProbe` (in `PerformanceTests/Comparison`), started as `Benchmarks.Maui --headless --gc-probe <scenario> [--ballast <MB>]`. Each scenario ran in its own process: 100 warm-up operations, then 1,000 timed operations of 10,000 rows each.
+
+**How to read the counts on Mono.** SGen has a nursery and one old generation. `GC.CollectionCount(1)` and `GC.CollectionCount(2)` both return the major collection count, so BenchmarkDotNet's Gen1 and Gen2 columns are the same majors counted twice. `GC.GetTotalPauseDuration()` always returns zero on Mono. To get the cost of a major, the probe compares the median time of operations during which a major ran against those with only a minor collection.
+
+**What triggers a major.** SGen starts a major collection when the old generation has grown past what survived the last major by a third of that size, or by 4 times the nursery size, whichever is larger. The nursery starts at 512 KB and grows only once the old generation is several MB. In these benchmarks the live heap is small, so the threshold is low and is reached by whatever each minor collection promotes. While the operation fills its list, a minor collection promotes the handles allocated so far.
+
+**Without other live data** (`raw/gc-probe/no-ballast.jsonl`, 2 launches each, round 1 shown; round 2 within a few percent):
+
+| Scenario (10,000 handles kept per operation) | Majors per 1,000 ops | Cost of one major | Majors' share of time | Managed heap, average |
+|---|---|---|---|---|
+| `SafeHandle`, 40 B, finalizer registered (as the old handle) | 27 | 8.4 ms | 4.2% | 112 MB |
+| `SafeHandle`, 40 B, finalizer suppressed | 166 | 0.05 ms | 0.8% | 3.3 MB |
+| `SafeHandle`, 56 B, finalizer registered | 28 | 12.4 ms | 5.3% | 149 MB |
+| `SafeHandle`, 56 B, finalizer suppressed (as the new handle) | 249 | 0.39 ms | 8.8% | 3.4 MB |
+| Plain object, 56 B, no finalizer | 249 | 0.35 ms | 18.9% | 3.4 MB |
+| Realm, keys-only row handles (B, case 3) | 249 | 0.27 ms | 1.7% | 2.7 MB |
+| Realm, row handles with their native object (as A, case 6) | 168 | 9.7 ms | 17.1% | 7.1 MB |
+| Realm, `All().ToList()` (B) | 666 | 0.14 ms | 1.7% | 3.7 MB |
+
+In the synthetic rows (no Realm), an operation takes only 0.4 to 1 ms when the finalizer is suppressed, so the majors' share of the time is large there. The Realm rows give the share in real use.
+
+**With 32 MB of other live data** (`raw/gc-probe/ballast-32mb.jsonl`; 1,000-byte arrays, as an app's own objects would be):
+
+| Scenario | Majors per 1,000 ops | Cost of one major | Majors' share of time | Managed heap, average |
+|---|---|---|---|---|
+| Realm, keys-only row handles (B) | 50 | 0.71 ms | 0.9% | 41 MB |
+| Realm, row handles with their native object (as A) | 31 | 18.1 ms | 5.8% | 69 MB |
+| Realm, `All().ToList()` (B) | 133 | 0.77 ms | 2.0% | 43 MB |
+| `SafeHandle`, 40 B, finalizer registered | 14 | 28.2 ms | 8.2% | 141 MB |
+| `SafeHandle`, 56 B, finalizer suppressed | 48 | 1.06 ms | 5.2% | 44 MB |
+
+What the numbers show:
+
+- **A had fewer majors because its heap was larger, and was mostly garbage.** Every old handle was finalizable. A dead finalizable object survives the collection that finds it, and stays until the finalizer thread has run it, and that thread could not keep up. With the finalizer registered, the 40 B `SafeHandle` loop kept 112 MB of dead handles on average (230 MB at peak), against 3.3 MB with it suppressed. The larger the old generation after a major, the more it may grow before the next one, so majors were rare. Each one had to trace that heap, at 8 to 28 ms.
+- **`GC.SuppressFinalize` itself costs nothing in collections.** The suppressed 56 B `SafeHandle` and a plain 56 B object without a finalizer both get 249 majors per 1,000 operations, at the same cost per major.
+- **The remaining difference is the 16 extra bytes per handle.** With the finalizer suppressed, a 40 B handle gets 166 majors and a 56 B handle 249. The ratio (1.50) is about that of the bytes promoted per operation (handles plus the 80 KB list).
+- **The time spent in majors is small, and BenchmarkDotNet's means already include it.** For the Realm scenarios in B it is 1 to 2% of the time with or without the extra live data, against 6 to 17% for the native-object handles. The per-row numbers above (2.1 to 2.7 times faster loads) are net of these collections.
+- **With an app-sized heap, majors become rarer.** With 32 MB of other live data, B's keys-only handles cause 50 majors per 1,000 operations, at 0.7 ms each. Handles with a native object cause 31, at 18 ms each: fewer, but longer pauses on the UI thread.
+- **Native memory.** A row's native `realm::Object` cost about 89 bytes of malloc'd memory (113 B per row kept with it against 24 B without, measured with `malloc_zone_statistics`; the 24 B is the same in both and is not the handle's). B does not allocate it for rows that are only loaded or read. In the native-object scenario, average malloc use was about 5.7 MB higher than with keys-only handles.
+
+The only lever left would be to make the handle 16 bytes smaller again: for example, keep the keys in the `SafeHandle`'s `handle` field. That would remove at most a third of the majors, which is under 1% of the time. It would also make the handle's lifetime logic (`IsInvalid`, `ReleaseHandle`, the P/Invoke marshalling of the handle) depend on what `handle` holds, so it was not done. No switch is needed: the old behaviour has no advantage, since its pauses were longer, its heap larger and its loads slower.
+
 ## Files
 
 | Folder | What it is |
@@ -78,6 +122,7 @@ A and B are medians over the 3 launches. `python3 ../2026-12-14-iphone14plus-rea
 | `raw/reads/lazy-{A,B}-{1,2,3}` | The 3 alternating rounds, four classes per launch |
 | `raw/final-B` | One launch of the final B: `EnumerateAllComparison` and `RowCostBreakdown` |
 | `raw/breakdown-before` | `RowCostBreakdown` before the change (its case 6 did not exist yet) |
+| `raw/gc-probe` | `GcProbe` lines (one JSON object per launch): without other live data (2 rounds), and with 32 MB of it (1 round) |
 
 Each launch folder holds the BenchmarkDotNet CSV and markdown, and the device state at the start and end of the launch.
 
