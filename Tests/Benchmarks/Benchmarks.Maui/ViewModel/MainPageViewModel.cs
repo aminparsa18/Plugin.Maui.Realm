@@ -36,7 +36,8 @@ namespace Benchmarks.Maui.ViewModel;
 /// Runs the benchmarks from the UI, or without UI when the app is started with <c>--headless</c>. Headless arguments:
 /// <c>--job default|short|dry</c>, <c>--artifacts &lt;folder&gt;</c> or <c>--run &lt;name&gt;</c> (a folder name inside the results folder, so that several launches
 /// can add to one run), <c>--thermal-wait</c> (wait up to 10 minutes for the device to cool down before starting), <c>--filter &lt;glob&gt; [&lt;glob&gt; ...]</c> (last, like BenchmarkDotNet's <c>-f</c>)
-/// and <c>--cold-start prepare|realm|realm-encrypted|sqlite-net|mds</c> to measure first use in a fresh process instead.
+/// and <c>--cold-start prepare|realm|realm-encrypted|sqlite-net|mds</c> to measure first use in a fresh process instead, or
+/// <c>--gc-probe prepare|&lt;scenario&gt; [--ballast &lt;MB&gt;]</c> to count the garbage collections of one scenario (see <see cref="GcProbe"/>).
 /// </summary>
 public class MainPageViewModel : BaseViewModel
 {
@@ -95,9 +96,14 @@ public class MainPageViewModel : BaseViewModel
         try
         {
             var coldStartMode = GetValue("--cold-start");
+            var gcProbeScenario = GetValue("--gc-probe");
             if (coldStartMode is not null)
             {
                 RunColdStart(coldStartMode);
+            }
+            else if (gcProbeScenario is not null)
+            {
+                RunGcProbe(gcProbeScenario, int.Parse(GetValue("--ballast") ?? "0", System.Globalization.CultureInfo.InvariantCulture));
             }
             else
             {
@@ -118,6 +124,15 @@ public class MainPageViewModel : BaseViewModel
 #endif
         // Thread.Abort is gone in modern .NET, so exit the process directly once results are written.
         Environment.Exit(0);
+    }
+
+    private static void RunGcProbe(string scenario, int ballastMb)
+    {
+        var directory = Path.Combine(MauiProgram.ResultsRoot, "gc-probe");
+        var json = GcProbe.Run(scenario, directory, ballastMb);
+
+        Console.WriteLine($"GCPROBE {json}");
+        File.AppendAllText(Path.Combine(directory, "gc-probe.jsonl"), json + Environment.NewLine);
     }
 
     private static void RunColdStart(string mode)
