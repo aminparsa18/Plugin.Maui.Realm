@@ -11,6 +11,15 @@ All notable changes to Plugin.Maui.Realm are documented in this file. The format
   model's properties were numeric (the switch expression took the arms' common type). Each value now keeps its type.
 
 ### Changed
+- Objects that results hand out (enumeration, `ToList`, the list indexer a `CollectionView` uses) no longer get a native
+  object each. Their handle holds the row's table and object keys and reads by key; the native object is created only
+  when something else needs it (a write, a collection property, `PropertyChanged`, a thread-safe reference, `Remove`).
+  A row deleted before then behaves as before: `IsValid` is `false` and every access throws
+  `RealmInvalidObjectException`. On an iPhone 14 Plus, `ToList` of 10,000 objects went from 9.2 to 4.2 ms, indexer
+  lookups are 28 to 63% faster, and reading rows after `ToList` or in a `foreach` is 5 to 9% faster; each object
+  allocates 16 bytes more (A/B, see `Tests/Benchmarks/results/2026-12-16-iphone14plus-lazy-row-handle`). The native
+  library has new exports (`results_get_object_key`, `shared_realm_get_object_by_key`, `shared_realm_get_value_by_key`,
+  `shared_realm_get_values_by_key`), and `results_get_object_values` returns the row's key instead of a native object.
 - Enumerating results, or a list or set of objects, no longer makes native calls per row to check where the loop ends:
   the enumerator walks a snapshot, whose size cannot change, so it reads the size once and then only checks that the
   Realm is still open (disposing it mid-loop still ends the loop). Rows deleted during the loop still come back as
