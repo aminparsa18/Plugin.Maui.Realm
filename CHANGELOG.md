@@ -11,6 +11,14 @@ All notable changes to Plugin.Maui.Realm are documented in this file. The format
   model's properties were numeric (the switch expression took the arms' common type). Each value now keeps its type.
 
 ### Changed
+- Enumerating results, or a list or set of objects, no longer makes native calls per row to check where the loop ends:
+  the enumerator walks a snapshot, whose size cannot change, so it reads the size once and then only checks that the
+  Realm is still open (disposing it mid-loop still ends the loop). Rows deleted during the loop still come back as
+  `null`, and rows added are still not enumerated. On an iPhone 14 Plus, loading 10,000 objects with `ToList` went from
+  10.2 to 9.1 ms, and enumerations that read the rows are 2 to 7% faster, with no change in allocations (A/B, see
+  `Tests/Benchmarks/results/2026-12-16-iphone14plus-movenext`). One edge case changes (from reading core, not tested): if a
+  migration removes the type being enumerated in the middle of the loop, reading the next row is expected to throw
+  instead of the loop ending early.
 - Reading results through the list indexer (`results[i]`, `IList.this[int]`, which a MAUI `CollectionView` uses for its
   `ItemsSource`) fills the read cache the way enumeration does: once one of the last two objects the indexer returned
   was read at least twice, the next one is materialized together with its values in one native call. When the same
