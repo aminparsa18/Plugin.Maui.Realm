@@ -22,6 +22,7 @@
 #include "shared_realm_cs.hpp"
 #include "notifications_cs.hpp"
 #include "filter.hpp"
+#include "object_cs.hpp"
 
 #include <realm.hpp>
 #include <realm/object-store/object_store.hpp>
@@ -642,6 +643,58 @@ REALM_EXPORT SharedRealm* shared_realm_freeze(const SharedRealm& realm, NativeEx
     return handle_errors(ex, [&]() {
         auto frozen_realm = realm->freeze();
         return new_realm(std::move(frozen_realm));
+    });
+}
+
+// The native Object of a row that a managed handle has held only by its keys so far (see results_get_object_key).
+// nullptr when the row no longer exists: the managed handle then behaves as a deleted object. No thread check, like
+// object_get_is_valid, which is what the managed handle may be asked from another thread; every call that reads or
+// writes through the Object checks the thread as before.
+REALM_EXPORT Object* shared_realm_get_object_by_key(const SharedRealm& realm, TableKey table_key, int64_t obj_key, NativeException::Marshallable& ex)
+{
+    return handle_errors(ex, [&]() -> Object* {
+        Obj obj = get_table(realm, table_key)->try_get_object(ObjKey(obj_key));
+        if (!obj) {
+            return nullptr;
+        }
+
+        return new Object(realm, find_object_schema(realm, table_key), std::move(obj));
+    });
+}
+
+// The row a keys-only managed handle names, checked in the order verify_can_get checks an Object.
+static Obj get_obj_for_read(const SharedRealm& realm, TableKey table_key, int64_t obj_key)
+{
+    if (realm->is_closed())
+        throw RealmClosedException();
+
+    Obj obj = get_table(realm, table_key)->try_get_object(ObjKey(obj_key));
+    if (!obj)
+        throw RowDetachedException();
+
+    realm->verify_thread();
+    return obj;
+}
+
+// object_get_value for a row a managed handle holds only by its keys, so that reading it needs no native Object.
+REALM_EXPORT void shared_realm_get_value_by_key(const SharedRealm& realm, TableKey table_key, int64_t obj_key, size_t property_ndx,
+                                                realm_value_t* value, NativeException::Marshallable& ex)
+{
+    handle_errors(ex, [&]() {
+        const Obj obj = get_obj_for_read(realm, table_key, obj_key);
+        get_value(obj, find_object_schema(realm, table_key), realm, property_ndx, value);
+    });
+}
+
+// object_get_values for a row a managed handle holds only by its keys (fills the managed read cache).
+REALM_EXPORT uint64_t shared_realm_get_values_by_key(const SharedRealm& realm, TableKey table_key, int64_t obj_key,
+                                                     const size_t* property_ndxs, size_t count, realm_value_t* out,
+                                                     const Allocator::VersioningCounters** counters,
+                                                     NativeException::Marshallable& ex)
+{
+    return handle_errors(ex, [&]() -> uint64_t {
+        const Obj obj = get_obj_for_read(realm, table_key, obj_key);
+        return get_cacheable_values(obj, find_object_schema(realm, table_key), property_ndxs, count, out, counters);
     });
 }
 

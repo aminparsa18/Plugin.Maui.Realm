@@ -119,9 +119,8 @@ Utf16StringAccessor::Utf16StringAccessor(const uint16_t* csbuffer, size_t csbufs
     }
 }
 
-realm_value_t to_capi(Obj obj, SharedRealm realm)
+const ObjectSchema& find_object_schema(const SharedRealm& realm, TableKey table_key)
 {
-    auto table_key = obj.get_table()->get_key();
     auto schema = realm->schema().find(table_key);
     if (schema == realm->schema().end())
     {
@@ -136,7 +135,13 @@ realm_value_t to_capi(Obj obj, SharedRealm realm)
         }
     }
 
-    auto object = new Object(realm, *schema, std::move(obj));
+    return *schema;
+}
+
+realm_value_t to_capi(Obj obj, SharedRealm realm)
+{
+    auto table_key = obj.get_table()->get_key();
+    auto object = new Object(realm, find_object_schema(realm, table_key), std::move(obj));
 
     realm_value_t val{};
     val.type = realm_value_type::RLM_TYPE_LINK;

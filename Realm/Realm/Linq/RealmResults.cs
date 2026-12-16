@@ -108,7 +108,7 @@ internal class RealmResults<T> : RealmCollectionBase<T>, IOrderedQueryable<T>, I
         var readCache = realm.OwnerReadCache;
         var handle = (repeat || !_lookupsRepeat) && IsBeingRead(readCache) && ObjectReadCache.For(realm) == readCache
             ? readCache.FillFromResults(ResultsHandle, index, metadata, realm)
-            : ResultsHandle.GetObjectHandleAtIndex(index, realm);
+            : ResultsHandle.GetObjectHandleAtIndex(index, metadata, realm);
 
         _beforeLastIndexed = _lastIndexed;
         _lastIndexed = handle;
@@ -134,7 +134,7 @@ internal class RealmResults<T> : RealmCollectionBase<T>, IOrderedQueryable<T>, I
         var realm = Realm;
         var handle = previous is not null && readCache.WasReadTwice(previous) && ObjectReadCache.For(realm) == readCache
             ? readCache.FillFromResults(ResultsHandle, index, metadata, realm)
-            : ResultsHandle.GetObjectHandleAtIndex(index, realm);
+            : ResultsHandle.GetObjectHandleAtIndex(index, metadata, realm);
         previous = handle;
         return handle is null ? default! : (T)realm.MakeObject(metadata, handle);
     }

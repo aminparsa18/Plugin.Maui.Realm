@@ -60,5 +60,8 @@ namespace realm {
         // Reads the cacheable properties of obj for the managed read cache (ObjectReadCache); see object_get_values.
         uint64_t get_cacheable_values(const Obj& obj, const ObjectSchema& schema, const size_t* property_ndxs, size_t count,
                                       realm_value_t* out, const Allocator::VersioningCounters** counters);
+
+        // Reads one property of obj; see object_get_value.
+        void get_value(const Obj& obj, const ObjectSchema& schema, const SharedRealm& realm, size_t property_ndx, realm_value_t* value);
     }
 }

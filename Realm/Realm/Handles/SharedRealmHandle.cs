@@ -198,6 +198,16 @@ internal class SharedRealmHandle : StandaloneHandle
         [DllImport(InteropConfig.DLL_NAME, EntryPoint = "shared_realm_freeze", CallingConvention = CallingConvention.Cdecl)]
         public static extern IntPtr freeze(SharedRealmHandle sharedRealm, out NativeException ex);
 
+        [DllImport(InteropConfig.DLL_NAME, EntryPoint = "shared_realm_get_value_by_key", CallingConvention = CallingConvention.Cdecl)]
+        public static extern void get_value_by_key(SharedRealmHandle realmHandle, UInt32 table_key, Int64 obj_key, IntPtr property_ndx, out PrimitiveValue value, out NativeException ex);
+
+        [DllImport(InteropConfig.DLL_NAME, EntryPoint = "shared_realm_get_values_by_key", CallingConvention = CallingConvention.Cdecl)]
+        public static extern unsafe ulong get_values_by_key(SharedRealmHandle realmHandle, UInt32 table_key, Int64 obj_key,
+            IntPtr* propertyIndices, IntPtr count, PrimitiveValue* values, out ulong* versioningCounters, out NativeException ex);
+
+        [DllImport(InteropConfig.DLL_NAME, EntryPoint = "shared_realm_get_object_by_key", CallingConvention = CallingConvention.Cdecl)]
+        public static extern IntPtr get_object_by_key(SharedRealmHandle realmHandle, UInt32 table_key, Int64 obj_key, out NativeException ex);
+
         [DllImport(InteropConfig.DLL_NAME, EntryPoint = "shared_realm_get_object_for_primary_key", CallingConvention = CallingConvention.Cdecl)]
         public static extern IntPtr get_object_for_primary_key(SharedRealmHandle realmHandle, UInt32 table_key, PrimitiveValue value, out NativeException ex);
 
@@ -708,8 +718,48 @@ internal class SharedRealmHandle : StandaloneHandle
         return true;
     }
 
+    /// <summary>
+    /// Creates the native object of the row with <paramref name="objKey"/> in the table, for a handle that has held only
+    /// the row's keys so far (see <see cref="ObjectHandle(SharedRealmHandle, TableKey, long)"/>).
+    /// </summary>
+    /// <returns>The native object, or <see cref="IntPtr.Zero"/> when the row no longer exists.</returns>
+    public IntPtr GetObjectByKey(TableKey tableKey, long objKey)
+    {
+        var result = NativeMethods.get_object_by_key(this, tableKey.Value, objKey, out var ex);
+        ex.ThrowIfNecessary();
+        return result;
+    }
+
+    /// <summary>
+    /// Reads a property of the row with <paramref name="objKey"/> without a native object (object_get_value by key).
+    /// </summary>
+    public PrimitiveValue GetValueByKey(TableKey tableKey, long objKey, IntPtr propertyIndex)
+    {
+        NativeMethods.get_value_by_key(this, tableKey.Value, objKey, propertyIndex, out var result, out var ex);
+        ex.ThrowIfNecessary();
+        return result;
+    }
+
+    /// <summary>
+    /// Reads several properties of the row with <paramref name="objKey"/> without a native object, for the read cache
+    /// (object_get_values by key; see <see cref="ObjectHandle.GetValues"/>).
+    /// </summary>
+    public unsafe ulong GetValuesByKey(TableKey tableKey, long objKey, IntPtr[] propertyIndices, PrimitiveValue[] values, out ulong* versioningCounters)
+    {
+        ulong token;
+        fixed (IntPtr* indicesPtr = propertyIndices)
+        fixed (PrimitiveValue* valuesPtr = values)
+        {
+            token = NativeMethods.get_values_by_key(this, tableKey.Value, objKey, indicesPtr, (IntPtr)propertyIndices.Length, valuesPtr, out versioningCounters, out var ex);
+            ex.ThrowIfNecessary();
+        }
+
+        return token;
+    }
+
     public bool TryFindObject(ObjectHandle handle, [MaybeNullWhen(false)] out ObjectHandle objectHandle)
     {
+        handle.EnsureNative();
         var result = NativeMethods.get_object_for_object(this, handle, out var ex);
         ex.ThrowIfNecessary();
 

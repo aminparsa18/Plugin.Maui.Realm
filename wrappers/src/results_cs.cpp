@@ -124,10 +124,31 @@ REALM_EXPORT void results_get_value(Results& results, size_t ndx, realm_value_t*
     });
 }
 
-// results_get_value for results of objects, plus the row's cacheable values for the managed read cache in the same
-// call (see object_get_values for property_ndxs, out, counters and the return value). A row that no longer exists
-// (in a snapshot) gives a null *value, leaves out untouched and returns 0.
-REALM_EXPORT uint64_t results_get_object_values(Results& results, size_t ndx, realm_value_t* value,
+// The key of the object at ndx in results of objects, without creating a native Object for it: the managed row handle
+// keeps the key and creates the Object (shared_realm_get_object_by_key) only when something needs it. Returns false,
+// leaving *obj_key untouched, when the row no longer exists (in a snapshot).
+REALM_EXPORT bool results_get_object_key(Results& results, size_t ndx, int64_t* obj_key, NativeException::Marshallable& ex)
+{
+    return handle_errors(ex, [&]() -> bool {
+        results.get_realm()->verify_thread();
+
+        const size_t size = results.size();
+        if (ndx >= size)
+            throw IndexOutOfRangeException("Get from RealmResults", ndx, size);
+
+        auto obj = results.get<Obj>(ndx);
+        if (!obj)
+            return false;
+
+        *obj_key = obj.get_key().value;
+        return true;
+    });
+}
+
+// results_get_object_key plus the row's cacheable values for the managed read cache in the same call (see
+// object_get_values for property_ndxs, out, counters and the return value). A row that no longer exists (in a
+// snapshot) sets *obj_key to -1 (the null key), leaves out untouched and returns 0.
+REALM_EXPORT uint64_t results_get_object_values(Results& results, size_t ndx, int64_t* obj_key,
                                                 const size_t* property_ndxs, size_t count, realm_value_t* out,
                                                 const Allocator::VersioningCounters** counters,
                                                 NativeException::Marshallable& ex)
@@ -141,13 +162,12 @@ REALM_EXPORT uint64_t results_get_object_values(Results& results, size_t ndx, re
 
         auto obj = results.get<Obj>(ndx);
         if (!obj) {
-            *value = realm_value_t{};
+            *obj_key = ObjKey().value;
             return 0;
         }
 
-        const uint64_t token = get_cacheable_values(obj, results.get_object_schema(), property_ndxs, count, out, counters);
-        *value = to_capi(std::move(obj), results.get_realm());
-        return token;
+        *obj_key = obj.get_key().value;
+        return get_cacheable_values(obj, results.get_object_schema(), property_ndxs, count, out, counters);
     });
 }
 

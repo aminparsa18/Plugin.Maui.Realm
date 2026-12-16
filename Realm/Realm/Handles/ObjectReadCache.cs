@@ -151,11 +151,13 @@ internal sealed unsafe class ObjectReadCache
         var indices = metadata.CachedPropertyIndices;
         EnsureCapacity(entry, indices.Length);
 
-        var token = results.GetObjectWithValues(index, out var value, indices, entry.Values, out var counters);
-        if (!value.TryGetObjectHandle(realm, out var handle))
+        var token = results.GetObjectWithValues(index, out var objKey, indices, entry.Values, out var counters);
+        if (objKey == -1)
         {
             return null;
         }
+
+        var handle = new ObjectHandle(realm.SharedRealmHandle, metadata.TableKey, objKey);
 
         CopyStrings(entry, indices.Length);
 

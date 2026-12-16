@@ -66,6 +66,43 @@ uint64_t get_cacheable_values(const Obj& obj, const ObjectSchema& schema, const 
            versioning.instance.load(std::memory_order_relaxed);
 }
 
+void get_value(const Obj& obj, const ObjectSchema& schema, const SharedRealm& realm, size_t property_ndx, realm_value_t* value)
+{
+    const auto& prop = schema.persisted_properties[property_ndx];
+    if ((prop.type & ~PropertyType::Flags) == PropertyType::Object) {
+        const Obj link_obj = obj.get_linked_object(prop.column_key);
+        if (link_obj) {
+            *value = to_capi(link_obj, realm);
+        }
+        else {
+            value->type = realm_value_type::RLM_TYPE_NULL;
+        }
+
+        return;
+    }
+
+    auto val = obj.get_any(prop.column_key);
+    if (val.is_null()) {
+        *value = to_capi(std::move(val));
+        return;
+    }
+
+    switch (val.get_type()) {
+    case type_TypedLink:
+        *value = to_capi(val.get<ObjLink>(), realm);
+        break;
+    case type_List:
+        *value = to_capi(new List(realm, obj, prop.column_key));
+        break;
+    case type_Dictionary:
+        *value = to_capi(new object_store::Dictionary(realm, obj, prop.column_key));
+        break;
+    default:
+        *value = to_capi(std::move(val));
+        break;
+    }
+}
+
 REALM_FORCEINLINE KeyPathArray construct_key_path_array(const ObjectSchema& object)
 {
     KeyPathArray keyPathArray;
@@ -127,40 +164,7 @@ extern "C" {
         handle_errors(ex, [&]() {
             verify_can_get(object);
 
-            const auto& prop = get_property(object, property_ndx);
-            if ((prop.type & ~PropertyType::Flags) == PropertyType::Object) {
-                const Obj link_obj = object.get_obj().get_linked_object(prop.column_key);
-                if (link_obj) {
-                    *value = to_capi(link_obj, object.realm());
-                }
-                else {
-                    value->type = realm_value_type::RLM_TYPE_NULL;
-                }
-
-                return;
-            }
-
-            auto val = object.get_obj().get_any(prop.column_key);
-            if (val.is_null())
-            {
-                *value = to_capi(std::move(val));
-                return;
-            }
-            
-            switch (val.get_type()) {
-            case type_TypedLink:
-                *value = to_capi(val.get<ObjLink>(), object.realm());
-                break;
-            case type_List:
-                *value = to_capi(new List(object.realm(), object.get_obj(), prop.column_key));
-                break;
-            case type_Dictionary:
-                *value = to_capi(new object_store::Dictionary(object.realm(), object.get_obj(), prop.column_key));
-                break;
-            default:
-                *value = to_capi(std::move(val));
-                break;
-            }
+            get_value(object.get_obj(), object.get_object_schema(), object.realm(), property_ndx, value);
         });
     }
 

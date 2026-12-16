@@ -523,6 +523,9 @@ static inline Mixed from_capi(const realm_value_t& val)
     }
 }
 
+// The schema of the table, including a table added to the file after this Realm read its schema.
+const ObjectSchema& find_object_schema(const SharedRealm& realm, TableKey table_key);
+
 realm_value_t to_capi(Obj obj, SharedRealm realm);
 
 static inline realm_value_t to_capi(ObjLink obj_link, SharedRealm realm)

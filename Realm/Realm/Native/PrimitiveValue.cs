@@ -196,6 +196,7 @@ internal unsafe struct PrimitiveValue
 
     public static PrimitiveValue Object(ObjectHandle handle)
     {
+        handle.EnsureNative();
         return new PrimitiveValue
         {
             Type = RealmValueType.Object,

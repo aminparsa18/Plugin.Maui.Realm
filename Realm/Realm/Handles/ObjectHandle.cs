@@ -103,11 +103,32 @@ internal class ObjectHandle : NotifiableObjectHandleBase
 #pragma warning restore IDE0049 // Naming Styles
     }
 
+    // A handle made from a row's keys (rows of results, see the keys constructor) has no native object at first: most
+    // rows are only loaded, or read through the read cache, which needs none. Creating one per row (a heap object that
+    // holds a reference to the Realm) and destroying it again after the finalizer ran made up about half the cost of
+    // materializing a row. Reads go to native by the row's keys (shared_realm_get_value_by_key and _values_by_key),
+    // which needs no native object either. Anything else (writes, collections, notifications, thread-safe references)
+    // creates it first, in EnsureNative. If the row was deleted by then, the handle stays without one and behaves like
+    // a native object of a deleted row: IsValid is false and everything else throws the same exception.
+    private const int HasNative = 0;
+    private const int KeysOnly = 1;
+    private const int RowGone = 2;
+
+    // _objKey is -1 (core's null key) in a handle made from a native object: it has no keys. 16 bytes per handle.
+    private readonly TableKey _tableKey;
+    private volatile int _state;
+    private readonly long _objKey;
+
     public bool IsValid
     {
         get
         {
             if (IsClosed || Root?.IsClosed == true)
+            {
+                return false;
+            }
+
+            if (!TryEnsureNative())
             {
                 return false;
             }
@@ -121,11 +142,71 @@ internal class ObjectHandle : NotifiableObjectHandleBase
     [Preserve]
     public ObjectHandle(SharedRealmHandle root, IntPtr handle) : base(root, handle)
     {
+        _objKey = -1;
+    }
+
+    /// <summary>
+    /// Initializes a handle of the row with <paramref name="objKey"/> in the table, without a native object until a call
+    /// needs one (see <see cref="EnsureNative"/>).
+    /// </summary>
+    public ObjectHandle(SharedRealmHandle root, TableKey tableKey, long objKey) : base(root, IntPtr.Zero)
+    {
+        _tableKey = tableKey;
+        _objKey = objKey;
+        _state = KeysOnly;
+
+        // Nothing to release until the native object exists (CreateNative registers the finalizer again). A finalizer
+        // that runs for nothing still cost about 200 ns per row.
+        GC.SuppressFinalize(this);
+    }
+
+    /// <summary>
+    /// Creates the native object if this handle has only its row's keys so far.
+    /// </summary>
+    /// <exception cref="RealmInvalidObjectException">The row no longer exists, as a native call on a deleted object throws.</exception>
+    internal void EnsureNative()
+    {
+        if (_state != HasNative && !CreateNative())
+        {
+            throw new RealmInvalidObjectException("Attempted to access detached row");
+        }
+    }
+
+    private bool TryEnsureNative() => _state == HasNative || CreateNative();
+
+    // Returns false when the row no longer exists. Locks because a frozen object can be used from several threads.
+    private bool CreateNative()
+    {
+        lock (this)
+        {
+            if (_state == KeysOnly)
+            {
+                var ptr = Root!.GetObjectByKey(_tableKey, _objKey);
+                if (ptr == IntPtr.Zero)
+                {
+                    _state = RowGone;
+                }
+                else
+                {
+                    SetHandle(ptr);
+                    GC.ReRegisterForFinalize(this);
+                    _state = HasNative;
+                }
+            }
+
+            return _state == HasNative;
+        }
     }
 
     public bool ObjEquals(ObjectHandle other)
     {
         EnsureIsOpen();
+
+        // Like object_equals_object, a deleted row equals nothing.
+        if (!TryEnsureNative() || !other.TryEnsureNative())
+        {
+            return false;
+        }
 
         var result = NativeMethods.equals_object(this, other, out var nativeException);
         nativeException.ThrowIfNecessary();
@@ -136,6 +217,18 @@ internal class ObjectHandle : NotifiableObjectHandleBase
     public int GetObjHash()
     {
         EnsureIsOpen();
+
+        if (_objKey >= 0)
+        {
+            // The formula of object_get_hashcode, so that both kinds of handle of the same row hash alike.
+            unchecked
+            {
+                var hashCode = -986587137;
+                hashCode = (hashCode * -1521134295) + (int)_tableKey.Value;
+                hashCode = (hashCode * -1521134295) + (int)_objKey;
+                return hashCode;
+            }
+        }
 
         var result = NativeMethods.get_hashcode(this, out var nativeException);
         nativeException.ThrowIfNecessary();
@@ -180,6 +273,12 @@ internal class ObjectHandle : NotifiableObjectHandleBase
             }
         }
 
+        // A row held by its keys is read by key: creating its native object only to read it costs more than the read.
+        if (_state != HasNative)
+        {
+            return new RealmValue(Root!.GetValueByKey(_tableKey, _objKey, propertyIndex), realm, this, propertyIndex);
+        }
+
         NativeMethods.get_value(this, propertyIndex, out var result, out var nativeException);
         nativeException.ThrowIfNecessary();
 
@@ -193,6 +292,11 @@ internal class ObjectHandle : NotifiableObjectHandleBase
     /// <returns>The current sum of the table's versioning counters; <paramref name="versioningCounters"/> points at them.</returns>
     public unsafe ulong GetValues(IntPtr[] propertyIndices, PrimitiveValue[] values, out ulong* versioningCounters)
     {
+        if (_state != HasNative)
+        {
+            return Root!.GetValuesByKey(_tableKey, _objKey, propertyIndices, values, out versioningCounters);
+        }
+
         ulong token;
         fixed (IntPtr* indicesPtr = propertyIndices)
         fixed (PrimitiveValue* valuesPtr = values)
@@ -207,6 +311,7 @@ internal class ObjectHandle : NotifiableObjectHandleBase
     public RealmSchema GetSchema()
     {
         EnsureIsOpen();
+        EnsureNative();
 
         RealmSchema? result = null;
         Action<Native.Schema> callback = (nativeSmallSchema) => result = RealmSchema.CreateFromObjectStoreSchema(nativeSmallSchema);
@@ -245,6 +350,8 @@ internal class ObjectHandle : NotifiableObjectHandleBase
     // propertyName is the name of the property at propertyIndex, for embedded objects and error messages.
     private void SetValue(IntPtr propertyIndex, string propertyName, Metadata metadata, in RealmValue value, Realm realm)
     {
+        EnsureNative();
+
         // We need to special-handle objects because they need to be managed before we can set them.
         if (value.Type == RealmValueType.Object)
         {
@@ -305,6 +412,7 @@ internal class ObjectHandle : NotifiableObjectHandleBase
     public long AddInt64(IntPtr propertyIndex, long value)
     {
         EnsureIsOpen();
+        EnsureNative();
 
         var result = NativeMethods.add_int64(this, propertyIndex, value, out var nativeException);
         nativeException.ThrowIfNecessary();
@@ -314,6 +422,7 @@ internal class ObjectHandle : NotifiableObjectHandleBase
     public void SetValueUnique(string propertyName, Metadata metadata, in RealmValue value)
     {
         EnsureIsOpen();
+        EnsureNative();
 
         var propertyIndex = metadata.GetPropertyIndex(propertyName);
 
@@ -332,6 +441,7 @@ internal class ObjectHandle : NotifiableObjectHandleBase
     public void RemoveFromRealm(SharedRealmHandle realmHandle)
     {
         EnsureIsOpen();
+        EnsureNative();
 
         NativeMethods.remove(this, realmHandle, out var nativeException);
         nativeException.ThrowIfNecessary();
@@ -340,6 +450,7 @@ internal class ObjectHandle : NotifiableObjectHandleBase
     public RealmList<T> GetList<T>(Realm realm, string propertyName, Metadata metadata, string? objectType)
     {
         EnsureIsOpen();
+        EnsureNative();
 
         var propertyIndex = metadata.GetPropertyIndex(propertyName);
         var listPtr = NativeMethods.get_list(this, propertyIndex, out var nativeException);
@@ -353,6 +464,7 @@ internal class ObjectHandle : NotifiableObjectHandleBase
     public RealmSet<T> GetSet<T>(Realm realm, string propertyName, Metadata metadata, string? objectType)
     {
         EnsureIsOpen();
+        EnsureNative();
 
         var propertyIndex = metadata.GetPropertyIndex(propertyName);
         var setPtr = NativeMethods.get_set(this, propertyIndex, out var nativeException);
@@ -366,6 +478,7 @@ internal class ObjectHandle : NotifiableObjectHandleBase
     public RealmDictionary<TValue> GetDictionary<TValue>(Realm realm, string propertyName, Metadata metadata, string? objectType)
     {
         EnsureIsOpen();
+        EnsureNative();
 
         var propertyIndex = metadata.GetPropertyIndex(propertyName);
         var dictionaryPtr = NativeMethods.get_dictionary(this, propertyIndex, out var nativeException);
@@ -379,6 +492,7 @@ internal class ObjectHandle : NotifiableObjectHandleBase
     public ObjectHandle CreateEmbeddedObjectForProperty(string propertyName, Metadata metadata)
     {
         EnsureIsOpen();
+        EnsureNative();
 
         var propertyIndex = metadata.GetPropertyIndex(propertyName);
         var objPtr = NativeMethods.create_embedded_link(this, propertyIndex, out var ex);
@@ -389,6 +503,7 @@ internal class ObjectHandle : NotifiableObjectHandleBase
     public ObjectHandle GetParent(out TableKey tableKey)
     {
         EnsureIsOpen();
+        EnsureNative();
 
         var parentObjPtr = NativeMethods.get_parent(this, out tableKey, out var nativeException);
         nativeException.ThrowIfNecessary();
@@ -399,6 +514,7 @@ internal class ObjectHandle : NotifiableObjectHandleBase
     public ResultsHandle GetBacklinks(string propertyName, Metadata metadata)
     {
         EnsureIsOpen();
+        EnsureNative();
 
         var propertyIndex = metadata.GetPropertyIndex(propertyName);
         var resultsPtr = NativeMethods.get_backlinks(this, propertyIndex, out var nativeException);
@@ -410,6 +526,7 @@ internal class ObjectHandle : NotifiableObjectHandleBase
     public ResultsHandle GetBacklinksForType(TableKey tableKey, string propertyName, Metadata metadata)
     {
         EnsureIsOpen();
+        EnsureNative();
 
         var propertyIndex = metadata.GetPropertyIndex(propertyName);
         var resultsPtr = NativeMethods.get_backlinks_for_type(this, tableKey, propertyIndex, out var nativeException);
@@ -421,6 +538,7 @@ internal class ObjectHandle : NotifiableObjectHandleBase
     public int GetBacklinkCount()
     {
         EnsureIsOpen();
+        EnsureNative();
 
         var result = NativeMethods.get_backlink_count(this, out var nativeException);
         nativeException.ThrowIfNecessary();
@@ -430,6 +548,7 @@ internal class ObjectHandle : NotifiableObjectHandleBase
     public override ThreadSafeReferenceHandle GetThreadSafeReference()
     {
         EnsureIsOpen();
+        EnsureNative();
 
         var result = NativeMethods.get_thread_safe_reference(this, out var nativeException);
         nativeException.ThrowIfNecessary();
@@ -440,6 +559,7 @@ internal class ObjectHandle : NotifiableObjectHandleBase
     public NotificationTokenHandle AddNotificationCallback(IntPtr managedObjectHandle)
     {
         EnsureIsOpen();
+        EnsureNative();
         var result = NativeMethods.add_notification_callback(this, managedObjectHandle, out var nativeException);
         nativeException.ThrowIfNecessary();
 
@@ -449,6 +569,13 @@ internal class ObjectHandle : NotifiableObjectHandleBase
     public ObjectHandle Freeze(SharedRealmHandle frozenRealmHandle)
     {
         EnsureIsOpen();
+
+        // The frozen Realm is at the version this Realm reads, so the same keys name the same row there (or none, if it
+        // was deleted, as object_freeze gives an invalid object for a deleted row).
+        if (_state != HasNative)
+        {
+            return new ObjectHandle(frozenRealmHandle, _tableKey, _objKey);
+        }
 
         var result = NativeMethods.freeze(this, frozenRealmHandle, out var nativeException);
         nativeException.ThrowIfNecessary();
