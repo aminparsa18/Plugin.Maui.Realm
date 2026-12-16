@@ -161,9 +161,14 @@ internal abstract class RealmHandle : SafeHandle
         return base.ToString() + handle.ToInt64().ToString("x8", CultureInfo.InvariantCulture);
     }
 
+    /// <summary>
+    /// Gets a value indicating whether neither this handle nor its Realm is closed. Managed state only: no native call.
+    /// </summary>
+    public bool IsOpen => !IsClosed && Root?.IsClosed != true;
+
     protected void EnsureIsOpen()
     {
-        if (Root?.IsClosed == true || IsClosed)
+        if (!IsOpen)
         {
             throw new RealmClosedException("This object belongs to a closed realm.");
         }

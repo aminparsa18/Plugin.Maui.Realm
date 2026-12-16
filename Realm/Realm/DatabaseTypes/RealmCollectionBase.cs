@@ -614,6 +614,13 @@ public abstract class RealmCollectionBase<T>
         private readonly ObjectReadCache _readCache = ObjectReadCache.Current;
         private ObjectHandle? _previous;
 
+        // The snapshot being enumerated, and its size once the first MoveNext read it (-1 before that). A snapshot of
+        // objects never changes size (core keeps rows deleted later as null entries) and its table accessor stays valid
+        // while the Realm is open (removing the type in a migration aside), so later MoveNext calls check only that the
+        // handle and its Realm are open, in managed code, instead of two native calls (IsValid and Count) per row.
+        private readonly ResultsHandle? _snapshot;
+        private int _snapshotCount = -1;
+
         internal Enumerator(RealmCollectionBase<T> parent)
         {
             _index = -1;
@@ -622,7 +629,15 @@ public abstract class RealmCollectionBase<T>
             // parent collection after iterating it. Only collections of objects support snapshotting and we do not need to
             // snapshot if the collection is frozen.
             _shouldDisposeHandle = parent is { IsValid: true, IsFrozen: false, Handle.Value.CanSnapshot: true, Metadata: not null };
-            _enumerating = _shouldDisposeHandle ? new RealmResults<T>(parent.Realm, parent.Handle.Value.Snapshot(), parent.Metadata!) : parent;
+            if (_shouldDisposeHandle)
+            {
+                _snapshot = parent.Handle.Value.Snapshot();
+                _enumerating = new RealmResults<T>(parent.Realm, _snapshot, parent.Metadata!);
+            }
+            else
+            {
+                _enumerating = parent;
+            }
         }
 
         public T Current => _enumerating.GetValueForEnumerator(_index, ref _previous, _readCache);
@@ -632,13 +647,29 @@ public abstract class RealmCollectionBase<T>
         public bool MoveNext()
         {
             var index = _index + 1;
-            if (index >= _enumerating.Count)
+            if (index >= GetCount())
             {
                 return false;
             }
 
             _index = index;
             return true;
+        }
+
+        private int GetCount()
+        {
+            if (_snapshot is null)
+            {
+                return _enumerating.Count;
+            }
+
+            if (_snapshotCount < 0)
+            {
+                _snapshotCount = _enumerating.Count;
+                return _snapshotCount;
+            }
+
+            return _snapshot.IsOpen ? _snapshotCount : 0;
         }
 
         public void Reset()
