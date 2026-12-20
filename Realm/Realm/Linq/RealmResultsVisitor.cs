@@ -64,11 +64,15 @@ internal class RealmResultsVisitor : ExpressionVisitor
 
     private static class Methods
     {
-        internal static LazyMethod Capture<T>(Expression<Action<T>> lambda)
+        // Takes a factory rather than the expression itself, so the expression tree is only built when the method is needed.
+        // These classes are beforefieldinit, so the runtime may run their initializers as soon as a method that refers to them
+        // runs (Mono's AOT code does, at the first query), and building a dozen expression trees there is a noticeable part
+        // of translating the first query in a process.
+        internal static LazyMethod Capture<T>(Func<Expression<Action<T>>> lambdaFactory)
         {
             return new LazyMethod(() =>
             {
-                var method = ((MethodCallExpression)lambda.Body).Method;
+                var method = ((MethodCallExpression)lambdaFactory().Body).Method;
                 if (method.IsGenericMethod)
                 {
                     method = method.GetGenericMethodDefinition();
@@ -80,32 +84,32 @@ internal class RealmResultsVisitor : ExpressionVisitor
 
         internal static class String
         {
-            internal static readonly LazyMethod Contains = Capture<string>(s => s.Contains(string.Empty));
+            internal static readonly LazyMethod Contains = Capture<string>(() => s => s.Contains(string.Empty));
 
-            internal static readonly LazyMethod ContainsStringComparison = Capture<string>(s => QueryMethods.Contains(s, string.Empty, StringComparison.Ordinal));
+            internal static readonly LazyMethod ContainsStringComparison = Capture<string>(() => s => QueryMethods.Contains(s, string.Empty, StringComparison.Ordinal));
 
-            internal static readonly LazyMethod Like = Capture<string>(s => QueryMethods.Like(s, string.Empty, true));
+            internal static readonly LazyMethod Like = Capture<string>(() => s => QueryMethods.Like(s, string.Empty, true));
 
-            internal static readonly LazyMethod FullTextSearch = Capture<string>(s => QueryMethods.FullTextSearch(s, string.Empty));
+            internal static readonly LazyMethod FullTextSearch = Capture<string>(() => s => QueryMethods.FullTextSearch(s, string.Empty));
 
-            internal static readonly LazyMethod StartsWith = Capture<string>(s => s.StartsWith(string.Empty));
+            internal static readonly LazyMethod StartsWith = Capture<string>(() => s => s.StartsWith(string.Empty));
 
-            internal static readonly LazyMethod StartsWithStringComparison = Capture<string>(s => s.StartsWith(string.Empty, StringComparison.Ordinal));
+            internal static readonly LazyMethod StartsWithStringComparison = Capture<string>(() => s => s.StartsWith(string.Empty, StringComparison.Ordinal));
 
-            internal static readonly LazyMethod EndsWith = Capture<string>(s => s.EndsWith(string.Empty));
+            internal static readonly LazyMethod EndsWith = Capture<string>(() => s => s.EndsWith(string.Empty));
 
-            internal static readonly LazyMethod EndsWithStringComparison = Capture<string>(s => s.EndsWith(string.Empty, StringComparison.Ordinal));
+            internal static readonly LazyMethod EndsWithStringComparison = Capture<string>(() => s => s.EndsWith(string.Empty, StringComparison.Ordinal));
 
-            internal static readonly LazyMethod IsNullOrEmpty = Capture<string>(s => string.IsNullOrEmpty(s));
+            internal static readonly LazyMethod IsNullOrEmpty = Capture<string>(() => s => string.IsNullOrEmpty(s));
 
-            internal static readonly LazyMethod EqualsMethod = Capture<string>(s => s.Equals(string.Empty));
+            internal static readonly LazyMethod EqualsMethod = Capture<string>(() => s => s.Equals(string.Empty));
 
-            internal static readonly LazyMethod EqualsStringComparison = Capture<string>(s => s.Equals(string.Empty, StringComparison.Ordinal));
+            internal static readonly LazyMethod EqualsStringComparison = Capture<string>(() => s => s.Equals(string.Empty, StringComparison.Ordinal));
         }
 
         internal static class EmbeddedObject
         {
-            internal static readonly LazyMethod GeoWithin = Capture<IEmbeddedObject>(o => QueryMethods.GeoWithin(o, null!));
+            internal static readonly LazyMethod GeoWithin = Capture<IEmbeddedObject>(() => o => QueryMethods.GeoWithin(o, null!));
         }
     }
 
