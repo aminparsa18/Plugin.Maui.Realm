@@ -1,0 +1,4 @@
+debug: DllImport attempting to load: 'realm-wrappers'.
+debug: Native library found via DllImportResolver: 'realm-wrappers'.
+debug: DllImport searching in: 'realm-wrappers' ('/var/containers/Bundle/Application/60FF07BF-E71B-4243-AF34-B671DE520949/Benchmarks.Maui.app/Frameworks/realm-wrappers.framework/realm-wrappers').
+debug: DllImport attempting to load: 'realm-wrappers'.

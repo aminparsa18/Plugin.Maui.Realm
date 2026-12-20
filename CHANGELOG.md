@@ -27,6 +27,15 @@ All notable changes to Plugin.Maui.Realm are documented in this file. The format
   to look up `string` and `QueryMethods` methods it may never need. On an iPhone 14 Plus, with the read-ahead change
   above, configuration, open, first lookup, first filtered query and reading its rows went from 22.7 to 16.8 ms in a
   fresh process (see `Tests/Benchmarks/results/2026-12-20-iphone14plus-cold-start-open`).
+- The first use of Realm in a process costs less again. On iOS, the native library is loaded by its full path in the app
+  bundle: the probing `NativeLibrary.Load` overload tried ten names that do not exist before the right one, which took
+  about 1.1 ms (the probing call stays as a fallback). The first read of a model's properties no longer pays about
+  0.55 ms for the runtime to set up a dictionary of value tuples and a `List<IntPtr>`, and sorting no longer uses a
+  `List<IntPtr>` either. The schema of a model type shares the generated schema's properties instead of copying them.
+  Core no longer resizes the three interprocess mutex files on every open, only when one is new (core patch). On an
+  iPhone 14 Plus, configuration, open, first lookup, first filtered query and reading its rows went from 16.9 to
+  15.0 ms in a fresh process, and open, first lookup and first query from 15.1 to 14.2 ms (see
+  `Tests/Benchmarks/results/2026-12-20-iphone14plus-cold-start-init`).
 - The first LINQ query of an app no longer pays for the first use of the library's generic value converter
   (`Operator.Convert`, about 2.3 ms on an iPhone 14 Plus): comparison constants such as the `8` in `Priority >= 8` are
   widened to the property's type directly. Translating that query went from about 4.6 to 2.2 ms in a fresh process.
