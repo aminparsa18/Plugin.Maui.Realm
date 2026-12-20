@@ -18,6 +18,7 @@
 
 using System;
 using System.Diagnostics.CodeAnalysis;
+using System.Runtime.CompilerServices;
 using Realms.Logging;
 
 namespace Realms.Helpers;
@@ -63,6 +64,38 @@ internal static class Argument
         {
             throw new ArgumentException(message, paramName);
         }
+    }
+
+    // An interpolated message is only formatted when the condition fails: most of these checks run on every call, and
+    // building the message up front costs string formatting (and, the first time, enum name reflection) for nothing.
+    public static void Ensure([DoesNotReturnIf(false)] bool condition, [InterpolatedStringHandlerArgument(nameof(condition))] ref FailureMessageHandler message, string paramName)
+    {
+        if (!condition)
+        {
+            throw new ArgumentException(message.ToStringAndClear(), paramName);
+        }
+    }
+
+    [InterpolatedStringHandler]
+    public ref struct FailureMessageHandler
+    {
+        private DefaultInterpolatedStringHandler _inner;
+
+        public FailureMessageHandler(int literalLength, int formattedCount, bool condition, out bool shouldAppend)
+        {
+            shouldAppend = !condition;
+            _inner = shouldAppend ? new DefaultInterpolatedStringHandler(literalLength, formattedCount) : default;
+        }
+
+        public void AppendLiteral(string value) => _inner.AppendLiteral(value);
+
+        public void AppendFormatted<T>(T value) => _inner.AppendFormatted(value);
+
+        public void AppendFormatted<T>(T value, string? format) => _inner.AppendFormatted(value, format);
+
+        public void AppendFormatted(string? value) => _inner.AppendFormatted(value);
+
+        public string ToStringAndClear() => _inner.ToStringAndClear();
     }
 
     public static void NotNull(object? value, string paramName)

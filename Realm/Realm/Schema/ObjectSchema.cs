@@ -25,6 +25,7 @@ using System.Diagnostics;
 using System.Linq;
 using Realms.Helpers;
 using Realms.Native;
+using Realms.Weaving;
 
 namespace Realms.Schema;
 
@@ -55,6 +56,10 @@ public class ObjectSchema : IReadOnlyCollection<Property>
 
     private readonly ReadOnlyDictionary<string, Property> _properties;
 
+    // The properties in the dictionary's order, for enumerating and for converting to native without LINQ or dictionary
+    // enumerators (each generic instantiation costs something the first time a process uses it).
+    private readonly Property[] _ordered;
+
     /// <summary>
     /// Gets the name of the original class declaration from which the schema was built.
     /// </summary>
@@ -71,6 +76,10 @@ public class ObjectSchema : IReadOnlyCollection<Property>
 
     internal Type? Type { get; private set; }
 
+    // The generated helper of Type, created when the schema was built from the type. Helpers are stateless, so every Realm
+    // opened with this schema shares it instead of creating its own through reflection.
+    internal IRealmObjectHelper? Helper { get; private set; }
+
     /// <summary>
     /// Gets a <see cref="ObjectType"/> indicating whether this <see cref="ObjectSchema"/> describes
     /// a top level object, an embedded object or an asymmetric object.
@@ -83,17 +92,31 @@ public class ObjectSchema : IReadOnlyCollection<Property>
         Name = name;
         BaseType = schemaType;
 
-        _properties = new ReadOnlyDictionary<string, Property>(properties);
-
-        foreach (var kvp in _properties.Where(kvp => kvp.Value.IsPrimaryKey))
+        // A copy, so a builder changed after Build() does not change this schema (the ordered array is a copy too).
+        _ordered = new Property[properties.Count];
+        properties.Values.CopyTo(_ordered, 0);
+        var byName = new Dictionary<string, Property>(_ordered.Length);
+        foreach (var property in _ordered)
         {
+            byName.Add(property.Name, property);
+        }
+
+        _properties = new ReadOnlyDictionary<string, Property>(byName);
+
+        foreach (var property in _ordered)
+        {
+            if (!property.IsPrimaryKey)
+            {
+                continue;
+            }
+
             if (PrimaryKeyProperty != null)
             {
-                var pkProperties = _properties.Where(p => p.Value.IsPrimaryKey).Select(p => p.Value.Name);
+                var pkProperties = _ordered.Where(p => p.IsPrimaryKey).Select(p => p.Name);
                 throw new ArgumentException($"This schema already contains more than one property that is designated as primary key: {string.Join(",", pkProperties)}", nameof(properties));
             }
 
-            PrimaryKeyProperty = kvp.Value;
+            PrimaryKeyProperty = property;
         }
     }
 
@@ -102,6 +125,8 @@ public class ObjectSchema : IReadOnlyCollection<Property>
         Name = native.name!;
         BaseType = native.table_type;
         _properties = new(native.properties.ToEnumerable().ToDictionary(p => (string)p.name!, p => new Property(p)));
+        _ordered = new Property[_properties.Count];
+        _properties.Values.CopyTo(_ordered, 0);
         if (native.primary_key)
         {
             PrimaryKeyProperty = _properties[native.primary_key!];
@@ -139,12 +164,13 @@ public class ObjectSchema : IReadOnlyCollection<Property>
         }
 
         builder.Type = Type;
+        builder.Helper = Helper;
 
         return builder;
     }
 
     /// <inheritdoc/>
-    public IEnumerator<Property> GetEnumerator() => _properties.Values.GetEnumerator();
+    public IEnumerator<Property> GetEnumerator() => ((IEnumerable<Property>)_ordered).GetEnumerator();
 
     /// <inheritdoc/>
     IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
@@ -156,13 +182,28 @@ public class ObjectSchema : IReadOnlyCollection<Property>
         return _cache.GetOrAdd(type, t => new Builder(t).Build());
     }
 
-    internal SchemaObject ToNative(Arena arena) => new()
+    internal unsafe SchemaObject ToNative(Arena arena)
     {
-        name = StringValue.AllocateFrom(Name, arena),
-        table_type = BaseType,
-        properties = MarshaledVector<SchemaProperty>.AllocateFrom(this.Select(p => p.ToNative(arena)).ToArray(), arena),
-        primary_key = StringValue.AllocateFrom(PrimaryKeyProperty?.Name, arena)
-    };
+        var properties = new MarshaledVector<SchemaProperty>(null, 0);
+        if (_ordered.Length > 0)
+        {
+            var buffer = arena.Allocate<SchemaProperty>(_ordered.Length);
+            for (var i = 0; i < _ordered.Length; i++)
+            {
+                buffer.Data[i] = _ordered[i].ToNative(arena);
+            }
+
+            properties = new MarshaledVector<SchemaProperty>(buffer.Data, buffer.Length);
+        }
+
+        return new()
+        {
+            name = StringValue.AllocateFrom(Name, arena),
+            table_type = BaseType,
+            properties = properties,
+            primary_key = StringValue.AllocateFrom(PrimaryKeyProperty?.Name, arena)
+        };
+    }
 
     /// <summary>
     /// A mutable builder that allows you to construct an <see cref="ObjectSchema"/> instance.
@@ -170,6 +211,8 @@ public class ObjectSchema : IReadOnlyCollection<Property>
     public class Builder : SchemaBuilderBase<Property>
     {
         internal Type? Type;
+
+        internal IRealmObjectHelper? Helper;
 
         /// <summary>
         /// Gets or sets the name of the class described by the builder.
@@ -253,7 +296,8 @@ public class ObjectSchema : IReadOnlyCollection<Property>
             RealmSchemaType = type.GetRealmSchemaType();
 
             // The generated helper returns the model's generated static schema; no reflection over the model's members.
-            var objectSchema = WovenAttribute.CreateHelper(type).ObjectSchema;
+            Helper = WovenAttribute.CreateHelper(type);
+            var objectSchema = Helper.ObjectSchema;
             Name = objectSchema.Name;
 
             foreach (var prop in objectSchema)
@@ -273,7 +317,7 @@ public class ObjectSchema : IReadOnlyCollection<Property>
         /// Constructs an <see cref="ObjectSchema"/> from the properties added to this <see cref="Builder"/>.
         /// </summary>
         /// <returns>An immutable <see cref="ObjectSchema"/> instance that contains the properties added to the <see cref="Builder"/>.</returns>
-        public ObjectSchema Build() => new(Name, RealmSchemaType, _values) { Type = Type };
+        public ObjectSchema Build() => new(Name, RealmSchemaType, _values) { Type = Type, Helper = Helper };
 
         /// <summary>
         /// Adds a new <see cref="Property"/> to this <see cref="Builder"/>.

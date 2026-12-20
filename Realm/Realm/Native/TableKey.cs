@@ -17,6 +17,7 @@
 ////////////////////////////////////////////////////////////////////////////
 
 using System;
+using System.Collections.Generic;
 
 namespace Realms.Native;
 
@@ -40,6 +41,19 @@ internal readonly struct TableKey : IEquatable<TableKey>
     public static bool operator ==(TableKey left, TableKey right) => left.Value == right.Value;
 
     public static bool operator !=(TableKey left, TableKey right) => left.Value != right.Value;
+
+    /// <summary>
+    /// A comparer to pass to dictionaries keyed by table: without one, the runtime creates the default comparer for this
+    /// struct through reflection the first time such a dictionary is used, which shows up when the first Realm is opened.
+    /// </summary>
+    internal sealed class Comparer : IEqualityComparer<TableKey>
+    {
+        public static readonly Comparer Instance = new();
+
+        public bool Equals(TableKey x, TableKey y) => x.Value == y.Value;
+
+        public int GetHashCode(TableKey obj) => (int)obj.Value;
+    }
 }
 
 #pragma warning restore IDE0049 // Use built-in type alias

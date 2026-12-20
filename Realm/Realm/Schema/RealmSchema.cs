@@ -21,7 +21,6 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Diagnostics.CodeAnalysis;
-using System.Linq;
 using Realms.Helpers;
 using Realms.Native;
 
@@ -41,6 +40,10 @@ public class RealmSchema : IReadOnlyCollection<ObjectSchema>
 {
     private static readonly HashSet<Type> _defaultTypes = new();
     private readonly ReadOnlyDictionary<string, ObjectSchema> _objects;
+
+    // The object schemas in the dictionary's order, for enumerating and converting to native without LINQ or dictionary
+    // enumerators (each generic instantiation costs something the first time a process uses it).
+    private readonly ObjectSchema[] _ordered;
     // Model types are registered by the RealmModuleInitializer the source generator emits into each assembly with models.
     private static readonly Lazy<RealmSchema> _default = new(() => _defaultTypes);
 
@@ -96,7 +99,16 @@ public class RealmSchema : IReadOnlyCollection<ObjectSchema>
     {
         Argument.NotNull(objectSchemas, nameof(objectSchemas));
 
-        _objects = new ReadOnlyDictionary<string, ObjectSchema>(objectSchemas);
+        // A copy, so a builder changed after Build() does not change this schema (the ordered array is a copy too).
+        _ordered = new ObjectSchema[objectSchemas.Count];
+        objectSchemas.Values.CopyTo(_ordered, 0);
+        var byName = new Dictionary<string, ObjectSchema>(_ordered.Length);
+        foreach (var objectSchema in _ordered)
+        {
+            byName.Add(objectSchema.Name, objectSchema);
+        }
+
+        _objects = new ReadOnlyDictionary<string, ObjectSchema>(byName);
     }
 
     /// <summary>
@@ -134,7 +146,7 @@ public class RealmSchema : IReadOnlyCollection<ObjectSchema>
     }
 
     /// <inheritdoc/>
-    public IEnumerator<ObjectSchema> GetEnumerator() => _objects.Values.GetEnumerator();
+    public IEnumerator<ObjectSchema> GetEnumerator() => ((IEnumerable<ObjectSchema>)_ordered).GetEnumerator();
 
     /// <inheritdoc/>
     IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
@@ -156,7 +168,21 @@ public class RealmSchema : IReadOnlyCollection<ObjectSchema>
         return builder.Build();
     }
 
-    internal Native.Schema ToNative(Arena arena) => new(MarshaledVector<SchemaObject>.AllocateFrom(this.Select(o => o.ToNative(arena)).ToArray(), arena));
+    internal unsafe Native.Schema ToNative(Arena arena)
+    {
+        if (_ordered.Length == 0)
+        {
+            return new(new MarshaledVector<SchemaObject>(null, 0));
+        }
+
+        var buffer = arena.Allocate<SchemaObject>(_ordered.Length);
+        for (var i = 0; i < _ordered.Length; i++)
+        {
+            buffer.Data[i] = _ordered[i].ToNative(arena);
+        }
+
+        return new(new MarshaledVector<SchemaObject>(buffer.Data, buffer.Length));
+    }
 
     /// <summary>
     /// Constructs a <see cref="RealmSchema"/> from an array of <see cref="ObjectSchema"/> instances.

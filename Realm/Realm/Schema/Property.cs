@@ -17,7 +17,6 @@
 ////////////////////////////////////////////////////////////////////////////
 
 using System;
-using System.Collections.Generic;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
@@ -32,7 +31,9 @@ namespace Realms.Schema;
 [DebuggerDisplay("Name = {Name}, Type = {Type}")]
 public readonly struct Property
 {
-    internal static readonly HashSet<PropertyType> IndexableTypes = new()
+    // The checks are pattern matches rather than sets of enum values: creating a HashSet of an enum type (and its comparer)
+    // is a noticeable part of the first schema built in a process. These arrays are for the error messages (and the tests).
+    internal static readonly PropertyType[] IndexableTypes =
     {
         PropertyType.String,
         PropertyType.Int,
@@ -43,13 +44,19 @@ public readonly struct Property
         PropertyType.RealmValue
     };
 
-    internal static readonly HashSet<PropertyType> PrimaryKeyTypes = new()
+    internal static readonly PropertyType[] PrimaryKeyTypes =
     {
         PropertyType.String,
         PropertyType.Int,
         PropertyType.ObjectId,
         PropertyType.Guid,
     };
+
+    private static bool IsIndexable(PropertyType nonNullableType) => nonNullableType is PropertyType.String or PropertyType.Int
+        or PropertyType.Bool or PropertyType.ObjectId or PropertyType.Guid or PropertyType.Date or PropertyType.RealmValue;
+
+    private static bool IsPrimaryKeyType(PropertyType nonNullableType) => nonNullableType is PropertyType.String or PropertyType.Int
+        or PropertyType.ObjectId or PropertyType.Guid;
 
     /// <summary>
     /// Gets the name of the property as saved into realm.
@@ -123,7 +130,7 @@ public readonly struct Property
         var nonNullableType = type & ~PropertyType.Nullable;
         if (isPrimaryKey)
         {
-            if (!PrimaryKeyTypes.Contains(nonNullableType))
+            if (!IsPrimaryKeyType(nonNullableType))
             {
                 throw new ArgumentException($"Property of type {type} cannot be primary key. The only valid primary key types are {string.Join(", ", PrimaryKeyTypes)}.");
             }
@@ -138,7 +145,7 @@ public readonly struct Property
 
         IsPrimaryKey = isPrimaryKey;
 
-        if (indexType == IndexType.General && !IndexableTypes.Contains(nonNullableType))
+        if (indexType == IndexType.General && !IsIndexable(nonNullableType))
         {
             throw new ArgumentException($"Property of type {type} cannot be indexed. The only valid indexable types are {string.Join(", ", IndexableTypes)}.");
         }

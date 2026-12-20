@@ -266,7 +266,7 @@ public class Realm : IDisposable
 
         if (schema.Type != null && !Config.IsDynamic)
         {
-            helper = WovenAttribute.CreateHelper(schema.Type);
+            helper = schema.Helper ?? WovenAttribute.CreateHelper(schema.Type);
         }
         else
         {
@@ -1326,7 +1326,7 @@ public class Realm : IDisposable
         public RealmMetadata(IEnumerable<Metadata> objectsMetadata)
         {
             stringToRealmObjectMetadataDict = new Dictionary<string, Metadata>();
-            tableKeyToRealmObjectMetadataDict = new Dictionary<TableKey, Metadata>();
+            tableKeyToRealmObjectMetadataDict = new Dictionary<TableKey, Metadata>(TableKey.Comparer.Instance);
 
             Add(objectsMetadata);
         }
