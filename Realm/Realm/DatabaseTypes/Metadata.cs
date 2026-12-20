@@ -78,7 +78,10 @@ internal class Metadata
 
     internal readonly record struct CreationProperty(string Name, IntPtr Index);
 
-    private Dictionary<string, (IntPtr Index, int Slot)>? _readProperties;
+    // A class as the value, not a (IntPtr, int) tuple: Mono sets up each generic instantiation over a value type the first
+    // time a process uses it, which made the first read of a model cost about 0.7 ms on an iPhone; a reference-type value
+    // shares code that is already set up.
+    private Dictionary<string, NumberedProperty>? _readProperties;
     private IntPtr[]? _cachedPropertyIndices;
 
     /// <summary>
@@ -114,10 +117,13 @@ internal class Metadata
 
     // The cache holds persisted primitive, string and RealmValue properties: not links, collections or backlinks,
     // which are accessors already, and not byte[], which callers can change.
-    private Dictionary<string, (IntPtr Index, int Slot)> BuildReadProperties()
+    private Dictionary<string, NumberedProperty> BuildReadProperties()
     {
-        var result = new Dictionary<string, (IntPtr Index, int Slot)>(PropertyIndices.Count);
-        var cached = new List<IntPtr>();
+        var result = new Dictionary<string, NumberedProperty>(PropertyIndices.Count);
+
+        // The indices in slot order, in an array rather than a List<IntPtr> (another value-type instantiation).
+        var cached = new IntPtr[Schema.Count];
+        var cachedCount = 0;
         foreach (var property in Schema)
         {
             if (!PropertyIndices.TryGetValue(property.Name, out var index))
@@ -125,24 +131,33 @@ internal class Metadata
                 continue;
             }
 
-            var isCacheable = (property.Type & (PropertyType.Array | PropertyType.Set | PropertyType.Dictionary)) == 0 &&
-                              (property.Type & ~PropertyType.Flags) is PropertyType.Int or PropertyType.Bool or PropertyType.String
-                                  or PropertyType.Date or PropertyType.Float or PropertyType.Double or PropertyType.RealmValue
-                                  or PropertyType.ObjectId or PropertyType.Decimal or PropertyType.Guid;
             var slot = -1;
-            if (isCacheable)
+            if (IsCacheable(property.Type))
             {
-                slot = cached.Count;
-                cached.Add(index);
+                slot = cachedCount++;
+                cached[slot] = index;
             }
 
-            result[property.Name] = (index, slot);
+            result[property.Name] = new NumberedProperty(property.Name, index, slot);
         }
 
-        _cachedPropertyIndices = cached.ToArray();
+        if (cachedCount < cached.Length)
+        {
+            var trimmed = new IntPtr[cachedCount];
+            Array.Copy(cached, trimmed, cachedCount);
+            cached = trimmed;
+        }
+
+        _cachedPropertyIndices = cached;
         _readProperties = result;
         return result;
     }
+
+    private static bool IsCacheable(PropertyType type) =>
+        (type & (PropertyType.Array | PropertyType.Set | PropertyType.Dictionary)) == 0 &&
+        (type & ~PropertyType.Flags) is PropertyType.Int or PropertyType.Bool or PropertyType.String
+            or PropertyType.Date or PropertyType.Float or PropertyType.Double or PropertyType.RealmValue
+            or PropertyType.ObjectId or PropertyType.Decimal or PropertyType.Guid;
 
     // Properties by the number the source generator gives each property of the model class (its position in the class).
     // Filled on first use of each number, by name, so the class's own properties are matched to this Realm's schema

@@ -405,7 +405,16 @@ internal class RealmResultsVisitor : ExpressionVisitor
 
     private IntPtr[] TraverseSort(MemberExpression? expression)
     {
-        var chain = new List<IntPtr>();
+        // An array filled from the end rather than a List<IntPtr> that is reversed: Mono sets up each generic instantiation
+        // over a value type the first time a process uses it, and this runs in the first sorted query.
+        var length = 0;
+        for (var link = expression; link != null; link = link.Expression as MemberExpression)
+        {
+            length++;
+        }
+
+        var chain = new IntPtr[length];
+        var position = length;
 
         while (expression != null)
         {
@@ -422,13 +431,11 @@ internal class RealmResultsVisitor : ExpressionVisitor
                 throw new NotSupportedException($"The property {columnName} is not a persisted property on {type.Name} so sorting by it is not allowed.");
             }
 
-            chain.Add(index);
+            chain[--position] = index;
             expression = expression.Expression as MemberExpression;
         }
 
-        chain.Reverse();
-
-        return chain.ToArray();
+        return chain;
     }
 
     protected override Expression VisitMethodCall(MethodCallExpression node)
