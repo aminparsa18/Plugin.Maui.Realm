@@ -404,19 +404,19 @@ internal sealed class QueryStringTranslator
         else if (type == typeof(byte) || type == typeof(short) || type == typeof(int) || type == typeof(long) ||
                  type == typeof(RealmInteger<byte>) || type == typeof(RealmInteger<short>) || type == typeof(RealmInteger<int>) || type == typeof(RealmInteger<long>))
         {
-            realmValue = Operator.Convert<long>(value);
+            realmValue = RealmResultsVisitor.ToInt64(value);
         }
         else if (type == typeof(float))
         {
-            realmValue = Operator.Convert<float>(value);
+            realmValue = RealmResultsVisitor.ToSingle(value);
         }
         else if (type == typeof(double))
         {
-            realmValue = Operator.Convert<double>(value);
+            realmValue = RealmResultsVisitor.ToDouble(value);
         }
         else if (type == typeof(decimal))
         {
-            realmValue = Operator.Convert<decimal>(value);
+            realmValue = RealmResultsVisitor.ToDecimal(value);
         }
         else
         {

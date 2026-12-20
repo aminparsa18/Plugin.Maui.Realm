@@ -1224,27 +1224,27 @@ internal class RealmResultsVisitor : ExpressionVisitor
             columnType == typeof(RealmInteger<int>) ||
             columnType == typeof(RealmInteger<long>))
         {
-            action(realm, propertyIndex, Operator.Convert<long>(value));
+            action(realm, propertyIndex, ToInt64(value));
         }
         else if (columnType == typeof(float))
         {
-            action(realm, propertyIndex, Operator.Convert<float>(value));
+            action(realm, propertyIndex, ToSingle(value));
         }
         else if (columnType == typeof(double))
         {
-            action(realm, propertyIndex, Operator.Convert<double>(value));
+            action(realm, propertyIndex, ToDouble(value));
         }
         else if (columnType == typeof(decimal))
         {
-            action(realm, propertyIndex, Operator.Convert<decimal>(value));
+            action(realm, propertyIndex, ToDecimal(value));
         }
         else if (columnType == typeof(ObjectId))
         {
-            action(realm, propertyIndex, Operator.Convert<ObjectId>(value));
+            action(realm, propertyIndex, value is ObjectId objectId ? objectId : Operator.Convert<ObjectId>(value));
         }
         else if (columnType == typeof(Guid))
         {
-            action(realm, propertyIndex, Operator.Convert<Guid>(value));
+            action(realm, propertyIndex, value is Guid guid ? guid : Operator.Convert<Guid>(value));
         }
         else if (columnType == typeof(byte[]))
         {
@@ -1252,11 +1252,11 @@ internal class RealmResultsVisitor : ExpressionVisitor
         }
         else if (columnType == typeof(bool))
         {
-            action(realm, propertyIndex, Operator.Convert<bool>(value));
+            action(realm, propertyIndex, value is bool b ? b : Operator.Convert<bool>(value));
         }
         else if (columnType == typeof(DateTimeOffset))
         {
-            action(realm, propertyIndex, Operator.Convert<DateTimeOffset>(value));
+            action(realm, propertyIndex, value is DateTimeOffset date ? date : Operator.Convert<DateTimeOffset>(value));
         }
         else if (typeof(IRealmObjectBase).IsAssignableFrom(columnType))
         {
@@ -1272,6 +1272,43 @@ internal class RealmResultsVisitor : ExpressionVisitor
             throw new NotImplementedException();
         }
     }
+
+    // The constant of a comparison widened to the column's type. The usual boxed values are converted here, because the
+    // first call into Operator (its converter table and the generic converter types) cost about 2.3 ms on an iPhone 14
+    // Plus, and the first query of an app paid it. Anything else (RealmInteger, narrowing, user conversions) goes to Operator.
+    internal static long ToInt64(object? value) => value switch
+    {
+        long l => l,
+        int i => i,
+        short s => s,
+        byte b => b,
+        char c => c,
+        _ => Operator.Convert<long>(value),
+    };
+
+    internal static float ToSingle(object? value) => value switch
+    {
+        float f => f,
+        int i => i,
+        _ => Operator.Convert<float>(value),
+    };
+
+    internal static double ToDouble(object? value) => value switch
+    {
+        double d => d,
+        float f => f,
+        int i => i,
+        long l => l,
+        _ => Operator.Convert<double>(value),
+    };
+
+    internal static decimal ToDecimal(object? value) => value switch
+    {
+        decimal m => m,
+        int i => i,
+        long l => l,
+        _ => Operator.Convert<decimal>(value),
+    };
 
     private static bool GetComparisonCaseSensitive(MethodCallExpression m)
     {
