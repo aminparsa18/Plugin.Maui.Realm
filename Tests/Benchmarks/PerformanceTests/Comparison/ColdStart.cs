@@ -34,6 +34,7 @@ namespace PerformanceTests.Comparison
                 "prepare" => Prepare(realmPath, encryptedPath, netPath, mdsPath),
                 "realm" => MeasureRealm("Plugin.Maui.Realm", Operations.RealmConfig(realmPath)),
                 "realm-encrypted" => MeasureRealm("Plugin.Maui.Realm (encrypted)", Operations.RealmConfig(encryptedPath, encrypted: true)),
+                "realm-split" => MeasureRealmSteps(Operations.RealmConfig(realmPath)),
                 "sqlite-net" => MeasureSqliteNet(netPath),
                 "mds" => MeasureMds(mdsPath),
                 _ => throw new ArgumentException($"Unknown cold start mode '{mode}'.", nameof(mode)),
@@ -109,6 +110,133 @@ namespace PerformanceTests.Comparison
             var parts = string.Create(ci, $",\"query_build_ms\":{build:F2},\"query_translate_ms\":{translate:F2},\"query_run_ms\":{run:F2},\"query_materialize_ms\":{materialize:F2},\"query_read_ms\":{read:F2},\"second_query_ms\":{second:F2}");
             return Json(engine, open, find, query, check, parts);
         }
+
+        // Diagnostic: the first use in finer steps than MeasureRealm (translation split into partial evaluation, simplification,
+        // the visitor that builds the native query and creating the results; the first row, where core runs the filter and the
+        // sort, apart from the other rows). Each step reports its wall time, the CPU time of this thread and of the other
+        // threads, the major page faults and any collections, so waiting on storage or on another thread shows up.
+        private static string MeasureRealmSteps(RealmConfiguration config)
+        {
+            var parts = new System.Collections.Generic.List<(string Name, double Ms)>();
+            var clock = Stopwatch.StartNew();
+            var gcs = (GC.CollectionCount(0), GC.CollectionCount(1), GC.CollectionCount(2));
+            var processCpu = CpuNanoseconds(ProcessCpuClock);
+            var threadCpu = CpuNanoseconds(ThreadCpuClock);
+            var faults = MajorFaults();
+
+            // Every step records its wall time, the CPU time of this thread and of the whole process during it (this thread
+            // below the wall time means it waited; the process above this thread means other threads ran), and the
+            // collections that happened during it (any thread's allocations can start one, and it stops this thread too).
+            void Mark(string name)
+            {
+                parts.Add((name, Lap(clock)));
+                var processNow = CpuNanoseconds(ProcessCpuClock);
+                var threadNow = CpuNanoseconds(ThreadCpuClock);
+                parts.Add(("cpu_thread_" + name, (threadNow - threadCpu) / 1e6));
+                parts.Add(("cpu_others_" + name, ((processNow - processCpu) - (threadNow - threadCpu)) / 1e6));
+                processCpu = processNow;
+                threadCpu = threadNow;
+                var faultsNow = MajorFaults();
+                parts.Add(("major_faults_" + name, faultsNow - faults));
+                faults = faultsNow;
+                var now = (GC.CollectionCount(0), GC.CollectionCount(1), GC.CollectionCount(2));
+                if (now != gcs)
+                {
+                    parts.Add(("gc_in_" + name, (now.Item1 - gcs.Item1) + (10 * (now.Item2 - gcs.Item2)) + (100 * (now.Item3 - gcs.Item3))));
+                    gcs = now;
+                }
+
+                clock.Restart();
+            }
+
+            using var realm = Realm.GetInstance(config);
+            Mark("open_ms");
+
+            long check = Operations.Touch(realm.Find<RealmItem>(1)!);
+            Mark("first_find_ms");
+
+            var queryable = realm.All<RealmItem>().Where(i => i.Priority >= 8 && i.IsDone == false).OrderByDescending(i => i.CreatedAt);
+            Mark("query_build_ms");
+
+            var evaluated = PartialEvaluator.EvaluateIndependentSubtrees(queryable.Expression);
+            Mark("t_partial_eval_ms");
+
+            var simplified = PredicateSimplifier.Simplify(evaluated);
+            Mark("t_simplify_ms");
+
+            var visitor = ((RealmResultsProvider)queryable.Provider).MakeVisitor();
+            Mark("t_make_visitor_ms");
+
+            visitor.Visit(simplified);
+            Mark("t_visit_ms");
+
+            using (var handle = visitor.MakeResultsForQuery())
+            {
+                check += handle.IsValid ? 1 : 0;
+            }
+
+            Mark("t_results_ms");
+
+            // The same translation again, now warm.
+            var results = queryable.AsRealmCollection();
+            check += results.IsValid ? 1 : 0;
+            Mark("translate_again_ms");
+
+            check += results.Count;
+            Mark("query_run_ms");
+
+            check += results.Count;
+            Mark("count_again_ms");
+
+            // The first row makes core run the filter and the sort (and register the background notifier); the rest only
+            // creates and reads objects.
+            var list = new System.Collections.Generic.List<RealmItem>();
+            using (var enumerator = results.GetEnumerator())
+            {
+                enumerator.MoveNext();
+                list.Add(enumerator.Current);
+                Mark("query_first_row_ms");
+
+                while (enumerator.MoveNext())
+                {
+                    list.Add(enumerator.Current);
+                }
+            }
+
+            Mark("query_materialize_rest_ms");
+
+            check += Operations.Touch(list);
+            Mark("query_read_ms");
+
+            var ci = CultureInfo.InvariantCulture;
+            var body = string.Join(",", parts.Select(p => string.Create(ci, $"\"{p.Name}\":{p.Ms:F2}")));
+            return string.Create(ci, $"{{\"engine\":\"Plugin.Maui.Realm (steps)\",\"rows\":{Rows},{body},\"check\":{check}}}");
+        }
+
+        // Darwin's clock_gettime_nsec_np: CPU time of the process or of the calling thread. Only the diagnostic mode calls it.
+        private const int ProcessCpuClock = 12;
+        private const int ThreadCpuClock = 16;
+
+        [System.Runtime.InteropServices.DllImport("/usr/lib/libSystem.dylib", EntryPoint = "clock_gettime_nsec_np")]
+        private static extern ulong ClockGetTimeNanoseconds(int clock);
+
+        // getrusage(RUSAGE_SELF): ru_majflt, the page faults of the process that had to read from storage. struct rusage is
+        // two 16-byte timevals followed by 14 longs; ru_majflt is the sixth of those.
+        [System.Runtime.InteropServices.DllImport("/usr/lib/libSystem.dylib", EntryPoint = "getrusage")]
+        private static extern int GetResourceUsage(int who, [System.Runtime.InteropServices.Out] long[] usage);
+
+        private static double MajorFaults()
+        {
+            if (!(OperatingSystem.IsIOS() || OperatingSystem.IsMacOS()))
+            {
+                return 0;
+            }
+
+            var usage = new long[18];
+            return GetResourceUsage(0, usage) == 0 ? usage[9] : -1;
+        }
+
+        private static double CpuNanoseconds(int clock) => OperatingSystem.IsIOS() || OperatingSystem.IsMacOS() ? ClockGetTimeNanoseconds(clock) : 0;
 
         private static string MeasureSqliteNet(string path)
         {
