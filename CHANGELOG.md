@@ -49,6 +49,14 @@ All notable changes to Plugin.Maui.Realm are documented in this file. The format
   its rows went from 15.0 to 13.3 ms in a fresh process, and open, first lookup and first query from 14.2 to 11.6 ms,
   against 16.3 ms for sqlite-net-pcl on the same build (see
   `Tests/Benchmarks/results/2026-12-20-iphone14plus-cold-start-config-realm`).
+- The first LINQ query of an app translates faster. Mono's AOT code sets up everything a method refers to the first time
+  the method runs, so the query translator handles `Where`, `OrderBy` and `ThenBy` in a small method and every other
+  operator and method in methods of their own, and compares the common property types without referring to the generic
+  types and converters the rarer ones need. The partial evaluator no longer uses LINQ's `Any`. The first native handle
+  released in a process no longer runs the logger's static initializer, which a log call in its error path triggered.
+  On an iPhone 14 Plus the first filtered, sorted query with its rows read went from 7.98 to 7.48 ms in a fresh process
+  (translating it from 1.64 to 1.29 ms), against 6.16 ms for sqlite-net-pcl on the same build (see
+  `Tests/Benchmarks/results/2026-12-20-iphone14plus-cold-start-first-query`).
 - The first LINQ query of an app no longer pays for the first use of the library's generic value converter
   (`Operator.Convert`, about 2.3 ms on an iPhone 14 Plus): comparison constants such as the `8` in `Priority >= 8` are
   widened to the property's type directly. Translating that query went from about 4.6 to 2.2 ms in a fresh process.
