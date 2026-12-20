@@ -34,7 +34,7 @@ namespace PerformanceTests.Comparison
                 "prepare" => Prepare(realmPath, encryptedPath, netPath, mdsPath),
                 "realm" => MeasureRealm("Plugin.Maui.Realm", Operations.RealmConfig(realmPath)),
                 "realm-encrypted" => MeasureRealm("Plugin.Maui.Realm (encrypted)", Operations.RealmConfig(encryptedPath, encrypted: true)),
-                "realm-split" => MeasureRealmSteps(Operations.RealmConfig(realmPath)),
+                "realm-split" => MeasureRealmSteps(realmPath),
                 "sqlite-net" => MeasureSqliteNet(netPath),
                 "mds" => MeasureMds(mdsPath),
                 _ => throw new ArgumentException($"Unknown cold start mode '{mode}'.", nameof(mode)),
@@ -115,7 +115,7 @@ namespace PerformanceTests.Comparison
         // the visitor that builds the native query and creating the results; the first row, where core runs the filter and the
         // sort, apart from the other rows). Each step reports its wall time, the CPU time of this thread and of the other
         // threads, the major page faults and any collections, so waiting on storage or on another thread shows up.
-        private static string MeasureRealmSteps(RealmConfiguration config)
+        private static string MeasureRealmSteps(string realmPath)
         {
             var parts = new System.Collections.Generic.List<(string Name, double Ms)>();
             var clock = Stopwatch.StartNew();
@@ -149,14 +149,40 @@ namespace PerformanceTests.Comparison
                 clock.Restart();
             }
 
-            using var realm = Realm.GetInstance(config);
-            Mark("open_ms");
+            // Realm.GetInstance in its parts: loading the native library and installing the callbacks, converting the
+            // configuration and schema for native, the native open (file, schema check, first read transaction), then the
+            // managed Realm (table keys, object helpers). The configuration comes first, with the schema built from the model
+            // types (not part of open_ms in the other modes).
+            var config = Operations.RealmConfig(realmPath);
+            Mark("o_config_ms");
+
+            NativeCommon.Initialize();
+            Mark("o_init_ms");
+
+            var schema = config.Schema;
+            SharedRealmHandle realmHandle;
+            using (var arena = new Realms.Native.Arena())
+            {
+                var nativeConfig = config.CreateNativeConfiguration(arena);
+                Mark("o_native_config_ms");
+
+                realmHandle = config.CreateHandle(nativeConfig);
+                Mark("o_native_open_ms");
+            }
+
+            using var realm = config.GetRealm(realmHandle, schema);
+            Mark("o_realm_ms");
 
             long check = Operations.Touch(realm.Find<RealmItem>(1)!);
             Mark("first_find_ms");
 
-            var queryable = realm.All<RealmItem>().Where(i => i.Priority >= 8 && i.IsDone == false).OrderByDescending(i => i.CreatedAt);
-            Mark("query_build_ms");
+            // Building the query: the root results (Realm), then the expression tree, which the caller's compiled lambdas and
+            // Queryable build with System.Linq.Expressions (no Realm code apart from CreateQuery).
+            var all = realm.All<RealmItem>();
+            Mark("q_all_ms");
+
+            var queryable = all.Where(i => i.Priority >= 8 && i.IsDone == false).OrderByDescending(i => i.CreatedAt);
+            Mark("q_expr_ms");
 
             var evaluated = PartialEvaluator.EvaluateIndependentSubtrees(queryable.Expression);
             Mark("t_partial_eval_ms");
