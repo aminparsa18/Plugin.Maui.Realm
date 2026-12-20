@@ -11,6 +11,13 @@ All notable changes to Plugin.Maui.Realm are documented in this file. The format
   model's properties were numeric (the switch expression took the arms' common type). Each value now keeps its type.
 
 ### Changed
+- `Realm.Find` and every object reached through a link (elements of lists, sets and dictionaries of objects, link
+  properties, `RealmValue` links, embedded objects included) now get the same keys-only handle as objects from results:
+  no native object is created until something other than a read needs one. On an iPhone 14 Plus, a `CollectionView`
+  bound to a list property got 21 to 63% faster (10,000 lookups went from 11.2 to 4.2 ms, as fast as results), `Find`
+  21% faster, with no change in allocations (A/B, see `Tests/Benchmarks/results/2026-12-20-iphone14plus-keys-only-links`).
+  In the native library, links returned to managed code carry the object key instead of a native object, and
+  `shared_realm_get_object_for_primary_key` returns a key.
 - Objects that results hand out (enumeration, `ToList`, the list indexer a `CollectionView` uses) no longer get a native
   object each. Their handle holds the row's table and object keys and reads by key; the native object is created only
   when something else needs it (a write, a collection property, `PropertyChanged`, a thread-safe reference, `Remove`).
