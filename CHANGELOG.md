@@ -36,6 +36,19 @@ All notable changes to Plugin.Maui.Realm are documented in this file. The format
   iPhone 14 Plus, configuration, open, first lookup, first filtered query and reading its rows went from 16.9 to
   15.0 ms in a fresh process, and open, first lookup and first query from 15.1 to 14.2 ms (see
   `Tests/Benchmarks/results/2026-12-20-iphone14plus-cold-start-init`).
+- Opening the first Realm in a process costs less once more, mostly by avoiding generic collections over value types,
+  which Mono sets up the first time a process uses each one. The managed `Realm` finds a table's metadata in an array
+  instead of a dictionary keyed by `TableKey`, and keeps a model's property indices in one dictionary with a class
+  value instead of `Dictionary<string, IntPtr>` and its `ReadOnlyDictionary`. The schema builders keep their elements
+  in an array instead of a `Dictionary<string, T>` (every generated model schema built one over the `Property` struct),
+  and `ObjectSchema` no longer wraps its properties in a `ReadOnlyDictionary<string, Property>`. The query translator
+  keeps its sort clauses in a list of objects instead of value tuples. A model's generated helper is found without
+  searching base types for the attribute. Core opens the FIFOs of its two interprocess condition variables and of the
+  change notifier directly when they already exist, instead of trying to create them, checking them and opening them
+  each time (core patch). On an iPhone 14 Plus, configuration, open, first lookup, first filtered query and reading
+  its rows went from 15.0 to 13.3 ms in a fresh process, and open, first lookup and first query from 14.2 to 11.6 ms,
+  against 16.3 ms for sqlite-net-pcl on the same build (see
+  `Tests/Benchmarks/results/2026-12-20-iphone14plus-cold-start-config-realm`).
 - The first LINQ query of an app no longer pays for the first use of the library's generic value converter
   (`Operator.Convert`, about 2.3 ms on an iPhone 14 Plus): comparison constants such as the `8` in `Priority >= 8` are
   widened to the property's type directly. Translating that query went from about 4.6 to 2.2 ms in a fresh process.

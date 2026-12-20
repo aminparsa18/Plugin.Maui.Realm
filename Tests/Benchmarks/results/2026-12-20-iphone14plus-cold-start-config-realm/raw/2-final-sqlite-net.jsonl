@@ -1,0 +1,6 @@
+{"engine":"sqlite-net-pcl","rows":10000,"open_ms":6.61,"first_find_ms":4.11,"first_query_ms":7.43,"total_ms":18.15,"check":53861400}
+{"engine":"sqlite-net-pcl","rows":10000,"open_ms":6.54,"first_find_ms":3.81,"first_query_ms":7.12,"total_ms":17.48,"check":53861400}
+{"engine":"sqlite-net-pcl","rows":10000,"open_ms":6.30,"first_find_ms":3.93,"first_query_ms":6.19,"total_ms":16.42,"check":53861400}
+{"engine":"sqlite-net-pcl","rows":10000,"open_ms":6.12,"first_find_ms":3.80,"first_query_ms":5.98,"total_ms":15.90,"check":53861400}
+{"engine":"sqlite-net-pcl","rows":10000,"open_ms":5.70,"first_find_ms":3.62,"first_query_ms":5.91,"total_ms":15.24,"check":53861400}
+{"engine":"sqlite-net-pcl","rows":10000,"open_ms":6.49,"first_find_ms":3.73,"first_query_ms":5.90,"total_ms":16.12,"check":53861400}
