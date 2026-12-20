@@ -18,6 +18,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.Linq;
 using System.Linq.Expressions;
 using System.Reflection;
@@ -96,7 +97,9 @@ internal static class PartialEvaluator
 
         protected override Expression VisitMethodCall(MethodCallExpression node)
         {
-            if (IsQueryable(node.Object) || node.Arguments.Any(IsQueryable))
+            // A loop rather than Arguments.Any(IsQueryable): this runs in the first query of an app, and the first use of
+            // LINQ's Any and the delegate cost about 0.05 ms there on an iPhone 14 Plus.
+            if (IsQueryable(node.Object) || AnyIsQueryable(node.Arguments))
             {
                 _currentSubtreeEvaluatable = false;
             }
@@ -126,6 +129,19 @@ internal static class PartialEvaluator
             }
 
             return node;
+        }
+
+        private static bool AnyIsQueryable(ReadOnlyCollection<Expression> arguments)
+        {
+            for (var i = 0; i < arguments.Count; i++)
+            {
+                if (IsQueryable(arguments[i]))
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         private static bool IsQueryable(Expression? expression) =>

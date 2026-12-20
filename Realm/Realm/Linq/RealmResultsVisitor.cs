@@ -24,6 +24,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Linq.Expressions;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using Realms.Helpers;
 using Realms.Schema;
 using LazyMethod = System.Lazy<System.Reflection.MethodInfo>;
@@ -452,198 +453,222 @@ internal class RealmResultsVisitor : ExpressionVisitor
         return chain;
     }
 
+    // The common operators (Where, OrderBy and ThenBy) are handled here and everything else in methods of its own. Mono's AOT
+    // code sets up everything a method refers to (string literals, types, other methods) the first time the method runs, so
+    // the first query of an app paid for every operator's exception messages, closures and lookups in one method.
     protected override Expression VisitMethodCall(MethodCallExpression node)
     {
-        if (node.Method.DeclaringType == typeof(Queryable))
+        if (node.Method.DeclaringType != typeof(Queryable))
         {
-            if (_predicateDepth > 0)
-            {
-                var collection = (node.Arguments[0] as MemberExpression)?.Member.GetMappedOrOriginalName() ?? "Collection";
-                throw new NotSupportedException($"The method '{node.Method.Name}' is not supported inside a query predicate. To query backlinks or other collections, use Filter(\"{collection}.@count > 0\") or Filter(\"ANY {collection}.Property == $0\", value) instead.");
-            }
-
-            if (node.Method.Name == nameof(Queryable.Where))
-            {
-                Visit(node.Arguments[0]);
-                VisitPredicate((LambdaExpression)StripQuotes(node.Arguments[1]));
-                return node;
-            }
-
-            // Select(d => d) keeps the query as it is; any other projection is handled by RealmResultsProvider.
-            if (node.Method.Name == nameof(Queryable.Select) && node.Arguments.Count == 2 && IsIdentitySelector((LambdaExpression)StripQuotes(node.Arguments[1])))
-            {
-                Visit(node.Arguments[0]);
-                return node;
-            }
-
-            if (node.Method.Name == nameof(Queryable.Take) && node.Arguments.Count == 2 && node.Arguments[1].Type == typeof(int))
-            {
-                Visit(node.Arguments[0]);
-                if (!TryExtractConstantValue(node.Arguments[1], out var takeArgument) || takeArgument is not int takeCount)
-                {
-                    throw new NotSupportedException($"The method '{node.Method}' has to be invoked with an integer constant or closure variable");
-                }
-
-                _descriptorTail.Add($"LIMIT({Math.Max(takeCount, 0)})");
-                return node;
-            }
-
-            if (node.Method.Name == nameof(Queryable.DistinctBy) && node.Arguments.Count == 2)
-            {
-                Visit(node.Arguments[0]);
-                if (_descriptorTail.Any(d => d.StartsWith("LIMIT", StringComparison.Ordinal)))
-                {
-                    throw new NotSupportedException("DistinctBy cannot be applied after Take. Apply DistinctBy first, then Take.");
-                }
-
-                var keyBody = ((LambdaExpression)StripQuotes(node.Arguments[1])).Body;
-                while (keyBody.NodeType == ExpressionType.Convert)
-                {
-                    keyBody = ((UnaryExpression)keyBody).Operand;
-                }
-
-                var keys = keyBody is NewExpression newKey
-                    ? newKey.Arguments.Select(a => GetDistinctKey(a)).ToArray()
-                    : new[] { GetDistinctKey(keyBody) };
-                _descriptorTail.Add($"DISTINCT({string.Join(", ", keys)})");
-                return node;
-            }
-
-            // Every row of a query over Realm objects is already a distinct object.
-            if (node.Method.Name == nameof(Queryable.Distinct) && node.Arguments.Count == 1)
-            {
-                Visit(node.Arguments[0]);
-                return node;
-            }
-
-            if (node.Method.Name == nameof(Queryable.Reverse) && node.Arguments.Count == 1)
-            {
-                Visit(node.Arguments[0]);
-                ReverseOrdering();
-                return node;
-            }
-
-            if (IsSortClause(node.Method.Name, out var isAscending, out var isReplacing))
-            {
-                Visit(node.Arguments[0]);
-                AddSort((LambdaExpression)StripQuotes(node.Arguments[1]), isAscending, isReplacing);
-                return node;
-            }
-
-            if (node.Method.Name is nameof(Queryable.Count) or nameof(Queryable.LongCount))
-            {
-                RecurseToWhereOrRunLambda(node);
-                var foundCount = CountMatches();
-                return node.Method.Name == nameof(Queryable.Count) ? Expression.Constant(foundCount) : Expression.Constant((long)foundCount);
-            }
-
-            if (AggregateOperators.IsAggregate(node.Method.Name) && node.Arguments.Count == 2)
-            {
-                return VisitAggregate(node);
-            }
-
-            // query.Contains(obj): whether the object is among the results.
-            if (node.Method.Name == nameof(Queryable.Contains) && node.Arguments.Count == 2)
-            {
-                Visit(node.Arguments[0]);
-                if (!TryExtractConstantValue(node.Arguments[1], out var item))
-                {
-                    throw new NotSupportedException($"The method '{node.Method}' has to be invoked with an object or a closure variable");
-                }
-
-                // An unmanaged or deleted object can never be in a query result.
-                if (item is not IRealmObjectBase { IsManaged: true, IsValid: true } obj || _matchesNothing)
-                {
-                    return Expression.Constant(false);
-                }
-
-                using var results = MakeResultsForQuery();
-                return Expression.Constant(results.Find(RealmValue.Object(obj)) >= 0);
-            }
-
-            // query.All(predicate): no row satisfies the negated predicate.
-            if (node.Method.Name == nameof(Queryable.All) && node.Arguments.Count == 2)
-            {
-                Visit(node.Arguments[0]);
-                var lambda = (LambdaExpression)StripQuotes(node.Arguments[1]);
-                VisitPredicate(Expression.Lambda(PredicateSimplifier.Simplify(Expression.Not(lambda.Body)), lambda.Parameters));
-                return Expression.Constant(CountMatches() == 0);
-            }
-
-            if (node.Method.Name == nameof(Queryable.Any))
-            {
-                RecurseToWhereOrRunLambda(node);
-                return Expression.Constant(CountMatches() > 0);
-            }
-
-            if (node.Method.Name.StartsWith(nameof(Queryable.First), StringComparison.OrdinalIgnoreCase))
-            {
-                RecurseToWhereOrRunLambda(node);
-                using var rh = MakeResultsForQuery();
-                return GetObjectAtIndex(0, rh, node.Method.Name);
-            }
-
-            // same as unsorted First with extra checks
-            if (node.Method.Name.StartsWith(nameof(Queryable.Single), StringComparison.OrdinalIgnoreCase))
-            {
-                RecurseToWhereOrRunLambda(node);
-                using var rh = MakeResultsForQuery();
-                var count = rh.Count();
-                if (count == 0)
-                {
-                    if (node.Method.Name == nameof(Queryable.Single))
-                    {
-                        throw new InvalidOperationException("Sequence contains no matching element");
-                    }
-
-                    Debug.Assert(node.Method.Name == nameof(Queryable.SingleOrDefault), $"The method {node.Method.Name}  is not supported. We expected {nameof(Queryable.SingleOrDefault)}.");
-                    return Expression.Constant(null);
-                }
-
-                if (count > 1)
-                {
-                    throw new InvalidOperationException("Sequence contains more than one matching element");
-                }
-
-                return GetObjectAtIndex(0, rh, node.Method.Name);
-            }
-
-            if (node.Method.Name.StartsWith(nameof(Queryable.Last), StringComparison.OrdinalIgnoreCase))
-            {
-                RecurseToWhereOrRunLambda(node);
-
-                using var rh = MakeResultsForQuery();
-
-                var count = rh.Count();
-                if (count == 0)
-                {
-                    if (node.Method.Name == nameof(Queryable.Last))
-                    {
-                        throw new InvalidOperationException("Sequence contains no matching element");
-                    }
-
-                    Debug.Assert(node.Method.Name == nameof(Queryable.LastOrDefault), $"The method {node.Method.Name}  is not supported. We expected {nameof(Queryable.LastOrDefault)}.");
-                    return Expression.Constant(null);
-                }
-
-                return GetObjectAtIndex(count - 1, rh, node.Method.Name);
-            }
-
-            if (node.Method.Name.StartsWith(nameof(Queryable.ElementAt), StringComparison.OrdinalIgnoreCase))
-            {
-                Visit(node.Arguments.First());
-                if (!TryExtractConstantValue(node.Arguments.Last(), out var argument) || argument?.GetType() != typeof(int))
-                {
-                    throw new NotSupportedException($"The method '{node.Method}' has to be invoked with a single integer constant argument or closure variable");
-                }
-
-                var index = (int)argument;
-                using var rh = MakeResultsForQuery();
-
-                return GetObjectAtIndex(index, rh, node.Method.Name);
-            }
+            return VisitOtherMethod(node);
         }
 
+        if (_predicateDepth > 0)
+        {
+            ThrowQueryableInPredicate(node);
+        }
+
+        var methodName = node.Method.Name;
+        if (methodName == nameof(Queryable.Where))
+        {
+            Visit(node.Arguments[0]);
+            VisitPredicate((LambdaExpression)StripQuotes(node.Arguments[1]));
+            return node;
+        }
+
+        if (IsSortClause(methodName, out var isAscending, out var isReplacing))
+        {
+            Visit(node.Arguments[0]);
+            AddSort((LambdaExpression)StripQuotes(node.Arguments[1]), isAscending, isReplacing);
+            return node;
+        }
+
+        return VisitOtherQueryableMethod(node);
+    }
+
+    [DoesNotReturn]
+    private static void ThrowQueryableInPredicate(MethodCallExpression node)
+    {
+        var collection = (node.Arguments[0] as MemberExpression)?.Member.GetMappedOrOriginalName() ?? "Collection";
+        throw new NotSupportedException($"The method '{node.Method.Name}' is not supported inside a query predicate. To query backlinks or other collections, use Filter(\"{collection}.@count > 0\") or Filter(\"ANY {collection}.Property == $0\", value) instead.");
+    }
+
+    // Queryable operators other than Where, OrderBy and ThenBy.
+    private Expression VisitOtherQueryableMethod(MethodCallExpression node)
+    {
+        // Select(d => d) keeps the query as it is; any other projection is handled by RealmResultsProvider.
+        if (node.Method.Name == nameof(Queryable.Select) && node.Arguments.Count == 2 && IsIdentitySelector((LambdaExpression)StripQuotes(node.Arguments[1])))
+        {
+            Visit(node.Arguments[0]);
+            return node;
+        }
+
+        if (node.Method.Name == nameof(Queryable.Take) && node.Arguments.Count == 2 && node.Arguments[1].Type == typeof(int))
+        {
+            Visit(node.Arguments[0]);
+            if (!TryExtractConstantValue(node.Arguments[1], out var takeArgument) || takeArgument is not int takeCount)
+            {
+                throw new NotSupportedException($"The method '{node.Method}' has to be invoked with an integer constant or closure variable");
+            }
+
+            _descriptorTail.Add($"LIMIT({Math.Max(takeCount, 0)})");
+            return node;
+        }
+
+        if (node.Method.Name == nameof(Queryable.DistinctBy) && node.Arguments.Count == 2)
+        {
+            Visit(node.Arguments[0]);
+            if (_descriptorTail.Any(d => d.StartsWith("LIMIT", StringComparison.Ordinal)))
+            {
+                throw new NotSupportedException("DistinctBy cannot be applied after Take. Apply DistinctBy first, then Take.");
+            }
+
+            var keyBody = ((LambdaExpression)StripQuotes(node.Arguments[1])).Body;
+            while (keyBody.NodeType == ExpressionType.Convert)
+            {
+                keyBody = ((UnaryExpression)keyBody).Operand;
+            }
+
+            var keys = keyBody is NewExpression newKey
+                ? newKey.Arguments.Select(a => GetDistinctKey(a)).ToArray()
+                : new[] { GetDistinctKey(keyBody) };
+            _descriptorTail.Add($"DISTINCT({string.Join(", ", keys)})");
+            return node;
+        }
+
+        // Every row of a query over Realm objects is already a distinct object.
+        if (node.Method.Name == nameof(Queryable.Distinct) && node.Arguments.Count == 1)
+        {
+            Visit(node.Arguments[0]);
+            return node;
+        }
+
+        if (node.Method.Name == nameof(Queryable.Reverse) && node.Arguments.Count == 1)
+        {
+            Visit(node.Arguments[0]);
+            ReverseOrdering();
+            return node;
+        }
+
+        if (node.Method.Name is nameof(Queryable.Count) or nameof(Queryable.LongCount))
+        {
+            RecurseToWhereOrRunLambda(node);
+            var foundCount = CountMatches();
+            return node.Method.Name == nameof(Queryable.Count) ? Expression.Constant(foundCount) : Expression.Constant((long)foundCount);
+        }
+
+        if (AggregateOperators.IsAggregate(node.Method.Name) && node.Arguments.Count == 2)
+        {
+            return VisitAggregate(node);
+        }
+
+        // query.Contains(obj): whether the object is among the results.
+        if (node.Method.Name == nameof(Queryable.Contains) && node.Arguments.Count == 2)
+        {
+            Visit(node.Arguments[0]);
+            if (!TryExtractConstantValue(node.Arguments[1], out var item))
+            {
+                throw new NotSupportedException($"The method '{node.Method}' has to be invoked with an object or a closure variable");
+            }
+
+            // An unmanaged or deleted object can never be in a query result.
+            if (item is not IRealmObjectBase { IsManaged: true, IsValid: true } obj || _matchesNothing)
+            {
+                return Expression.Constant(false);
+            }
+
+            using var results = MakeResultsForQuery();
+            return Expression.Constant(results.Find(RealmValue.Object(obj)) >= 0);
+        }
+
+        // query.All(predicate): no row satisfies the negated predicate.
+        if (node.Method.Name == nameof(Queryable.All) && node.Arguments.Count == 2)
+        {
+            Visit(node.Arguments[0]);
+            var lambda = (LambdaExpression)StripQuotes(node.Arguments[1]);
+            VisitPredicate(Expression.Lambda(PredicateSimplifier.Simplify(Expression.Not(lambda.Body)), lambda.Parameters));
+            return Expression.Constant(CountMatches() == 0);
+        }
+
+        if (node.Method.Name == nameof(Queryable.Any))
+        {
+            RecurseToWhereOrRunLambda(node);
+            return Expression.Constant(CountMatches() > 0);
+        }
+
+        if (node.Method.Name.StartsWith(nameof(Queryable.First), StringComparison.OrdinalIgnoreCase))
+        {
+            RecurseToWhereOrRunLambda(node);
+            using var rh = MakeResultsForQuery();
+            return GetObjectAtIndex(0, rh, node.Method.Name);
+        }
+
+        // same as unsorted First with extra checks
+        if (node.Method.Name.StartsWith(nameof(Queryable.Single), StringComparison.OrdinalIgnoreCase))
+        {
+            RecurseToWhereOrRunLambda(node);
+            using var rh = MakeResultsForQuery();
+            var count = rh.Count();
+            if (count == 0)
+            {
+                if (node.Method.Name == nameof(Queryable.Single))
+                {
+                    throw new InvalidOperationException("Sequence contains no matching element");
+                }
+
+                Debug.Assert(node.Method.Name == nameof(Queryable.SingleOrDefault), $"The method {node.Method.Name}  is not supported. We expected {nameof(Queryable.SingleOrDefault)}.");
+                return Expression.Constant(null);
+            }
+
+            if (count > 1)
+            {
+                throw new InvalidOperationException("Sequence contains more than one matching element");
+            }
+
+            return GetObjectAtIndex(0, rh, node.Method.Name);
+        }
+
+        if (node.Method.Name.StartsWith(nameof(Queryable.Last), StringComparison.OrdinalIgnoreCase))
+        {
+            RecurseToWhereOrRunLambda(node);
+
+            using var rh = MakeResultsForQuery();
+
+            var count = rh.Count();
+            if (count == 0)
+            {
+                if (node.Method.Name == nameof(Queryable.Last))
+                {
+                    throw new InvalidOperationException("Sequence contains no matching element");
+                }
+
+                Debug.Assert(node.Method.Name == nameof(Queryable.LastOrDefault), $"The method {node.Method.Name}  is not supported. We expected {nameof(Queryable.LastOrDefault)}.");
+                return Expression.Constant(null);
+            }
+
+            return GetObjectAtIndex(count - 1, rh, node.Method.Name);
+        }
+
+        if (node.Method.Name.StartsWith(nameof(Queryable.ElementAt), StringComparison.OrdinalIgnoreCase))
+        {
+            Visit(node.Arguments.First());
+            if (!TryExtractConstantValue(node.Arguments.Last(), out var argument) || argument?.GetType() != typeof(int))
+            {
+                throw new NotSupportedException($"The method '{node.Method}' has to be invoked with a single integer constant argument or closure variable");
+            }
+
+            var index = (int)argument;
+            using var rh = MakeResultsForQuery();
+
+            return GetObjectAtIndex(index, rh, node.Method.Name);
+        }
+
+        return VisitOtherMethod(node);
+    }
+
+    // Methods that are not Queryable operators: IN clauses (values.Contains(p.Property)), QueryMethods and string methods.
+    private Expression VisitOtherMethod(MethodCallExpression node)
+    {
         if (TryGetInClause(node, out var inValues, out var inItem))
         {
             AddInClause(node, inValues, inItem);
@@ -1049,6 +1074,7 @@ internal class RealmResultsVisitor : ExpressionVisitor
                 throw new NotSupportedException($"The rhs of the binary operator '{rightExpression.NodeType}' should be a constant or closure variable expression.\nUnable to process '{node.Right}'.");
             }
 
+
             if (rightValue is IRealmObjectBase obj && (!obj.IsManaged || !obj.IsValid))
             {
                 throw new NotSupportedException($"The rhs of the binary operator '{rightExpression.NodeType}' should be a managed RealmObjectBase.\nUnable to process '{node.Right}'.");
@@ -1232,22 +1258,18 @@ internal class RealmResultsVisitor : ExpressionVisitor
 
     private delegate void QueryAction(SharedRealmHandle realm, IntPtr propertyIndex, in RealmValue value);
 
+    // The types most queries compare are handled here, the others in AddQueryForOtherTypes: Mono's AOT code sets up everything
+    // a method refers to the first time it runs, and the rarer branches refer to generic types and methods over value types
+    // (RealmInteger<T>, Operator.Convert<T>), whose setup the first query of an app paid even when it compared an int.
     private static void AddQueryForConvertibleTypes(SharedRealmHandle realm, IntPtr propertyIndex, object? value, Type columnType, QueryAction action)
     {
-        if (columnType.IsConstructedGenericType && columnType.GetGenericTypeDefinition() == typeof(Nullable<>))
-        {
-            columnType = columnType.GetGenericArguments().Single();
-        }
+        columnType = Nullable.GetUnderlyingType(columnType) ?? columnType;
 
         if (columnType == typeof(byte) ||
             columnType == typeof(short) ||
             columnType == typeof(char) ||
             columnType == typeof(int) ||
-            columnType == typeof(long) ||
-            columnType == typeof(RealmInteger<byte>) ||
-            columnType == typeof(RealmInteger<short>) ||
-            columnType == typeof(RealmInteger<int>) ||
-            columnType == typeof(RealmInteger<long>))
+            columnType == typeof(long))
         {
             action(realm, propertyIndex, ToInt64(value));
         }
@@ -1263,6 +1285,25 @@ internal class RealmResultsVisitor : ExpressionVisitor
         {
             action(realm, propertyIndex, ToDecimal(value));
         }
+        else if (columnType == typeof(bool))
+        {
+            action(realm, propertyIndex, value is bool b ? b : ConvertSlow.ToBoolean(value));
+        }
+        else
+        {
+            AddQueryForOtherTypes(realm, propertyIndex, value, columnType, action);
+        }
+    }
+
+    private static void AddQueryForOtherTypes(SharedRealmHandle realm, IntPtr propertyIndex, object? value, Type columnType, QueryAction action)
+    {
+        if (columnType == typeof(RealmInteger<byte>) ||
+            columnType == typeof(RealmInteger<short>) ||
+            columnType == typeof(RealmInteger<int>) ||
+            columnType == typeof(RealmInteger<long>))
+        {
+            action(realm, propertyIndex, ToInt64(value));
+        }
         else if (columnType == typeof(ObjectId))
         {
             action(realm, propertyIndex, value is ObjectId objectId ? objectId : Operator.Convert<ObjectId>(value));
@@ -1274,10 +1315,6 @@ internal class RealmResultsVisitor : ExpressionVisitor
         else if (columnType == typeof(byte[]))
         {
             action(realm, propertyIndex, Operator.Convert<byte[]>(value));
-        }
-        else if (columnType == typeof(bool))
-        {
-            action(realm, propertyIndex, value is bool b ? b : Operator.Convert<bool>(value));
         }
         else if (columnType == typeof(DateTimeOffset))
         {
@@ -1300,7 +1337,8 @@ internal class RealmResultsVisitor : ExpressionVisitor
 
     // The constant of a comparison widened to the column's type. The usual boxed values are converted here, because the
     // first call into Operator (its converter table and the generic converter types) cost about 2.3 ms on an iPhone 14
-    // Plus, and the first query of an app paid it. Anything else (RealmInteger, narrowing, user conversions) goes to Operator.
+    // Plus, and the first query of an app paid it. Anything else (RealmInteger, narrowing, user conversions) goes to Operator,
+    // through ConvertSlow, so that these methods do not refer to Operator's generic methods themselves (see above).
     internal static long ToInt64(object? value) => value switch
     {
         long l => l,
@@ -1308,14 +1346,14 @@ internal class RealmResultsVisitor : ExpressionVisitor
         short s => s,
         byte b => b,
         char c => c,
-        _ => Operator.Convert<long>(value),
+        _ => ConvertSlow.ToInt64(value),
     };
 
     internal static float ToSingle(object? value) => value switch
     {
         float f => f,
         int i => i,
-        _ => Operator.Convert<float>(value),
+        _ => ConvertSlow.ToSingle(value),
     };
 
     internal static double ToDouble(object? value) => value switch
@@ -1324,7 +1362,7 @@ internal class RealmResultsVisitor : ExpressionVisitor
         float f => f,
         int i => i,
         long l => l,
-        _ => Operator.Convert<double>(value),
+        _ => ConvertSlow.ToDouble(value),
     };
 
     internal static decimal ToDecimal(object? value) => value switch
@@ -1332,8 +1370,26 @@ internal class RealmResultsVisitor : ExpressionVisitor
         decimal m => m,
         int i => i,
         long l => l,
-        _ => Operator.Convert<decimal>(value),
+        _ => ConvertSlow.ToDecimal(value),
     };
+
+    private static class ConvertSlow
+    {
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        public static long ToInt64(object? value) => Operator.Convert<long>(value);
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        public static float ToSingle(object? value) => Operator.Convert<float>(value);
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        public static double ToDouble(object? value) => Operator.Convert<double>(value);
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        public static decimal ToDecimal(object? value) => Operator.Convert<decimal>(value);
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        public static bool ToBoolean(object? value) => Operator.Convert<bool>(value);
+    }
 
     private static bool GetComparisonCaseSensitive(MethodCallExpression m)
     {
