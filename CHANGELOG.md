@@ -11,6 +11,14 @@ All notable changes to Plugin.Maui.Realm are documented in this file. The format
   model's properties were numeric (the switch expression took the arms' common type). Each value now keeps its type.
 
 ### Changed
+- Opening a Realm file of up to 32 MB asks the system to start reading it into its cache (`F_RDADVISE` on iOS,
+  `posix_fadvise` on Android). On iOS the file is usually not cached when an app starts, and the first query waited on
+  about 100 page faults that read from storage one by one. On an iPhone 14 Plus with a 2 MB file, open, first lookup,
+  first filtered query and reading its rows went from about 27 to 18 ms in a fresh process. Core patch; the Android
+  library in this repository has not been rebuilt with it yet.
+- The first LINQ query of an app no longer pays for the first use of the library's generic value converter
+  (`Operator.Convert`, about 2.3 ms on an iPhone 14 Plus): comparison constants such as the `8` in `Priority >= 8` are
+  widened to the property's type directly. Translating that query went from about 4.6 to 2.2 ms in a fresh process.
 - `Realm.Find` and every object reached through a link (elements of lists, sets and dictionaries of objects, link
   properties, `RealmValue` links, embedded objects included) now get the same keys-only handle as objects from results:
   no native object is created until something other than a read needs one. On an iPhone 14 Plus, a `CollectionView`
