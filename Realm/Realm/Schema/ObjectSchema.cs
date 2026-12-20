@@ -120,6 +120,19 @@ public class ObjectSchema : IReadOnlyCollection<Property>
         }
     }
 
+    // The schema of a model type: the generated static schema's properties (immutable, so shared rather than copied through a
+    // Builder) with the type and its helper attached. The generated schema itself is public and stays without a type.
+    private ObjectSchema(ObjectSchema generated, Type type, IRealmObjectHelper helper)
+    {
+        Name = generated.Name;
+        BaseType = generated.BaseType;
+        _properties = generated._properties;
+        _ordered = generated._ordered;
+        PrimaryKeyProperty = generated.PrimaryKeyProperty;
+        Type = type;
+        Helper = helper;
+    }
+
     internal ObjectSchema(in SchemaObject native)
     {
         Name = native.name!;
@@ -179,7 +192,22 @@ public class ObjectSchema : IReadOnlyCollection<Property>
     {
         Argument.NotNull(type, nameof(type));
 
-        return _cache.GetOrAdd(type, t => new Builder(t).Build());
+        return _cache.GetOrAdd(type, static t => FromGeneratedSchema(t));
+    }
+
+    private static ObjectSchema FromGeneratedSchema(Type type)
+    {
+        Argument.Ensure(type.IsRealmObject() || type.IsEmbeddedObject(),
+            $"The class {type.FullName} must descend directly from either RealmObject or EmbeddedObject", nameof(type));
+
+        var helper = WovenAttribute.CreateHelper(type);
+        var generated = helper.ObjectSchema;
+        if (generated.Count == 0)
+        {
+            throw new InvalidOperationException($"No properties in {type.Name}. A Realm model needs at least one persisted property.");
+        }
+
+        return new ObjectSchema(generated, type, helper);
     }
 
     internal unsafe SchemaObject ToNative(Arena arena)
