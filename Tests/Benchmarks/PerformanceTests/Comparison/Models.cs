@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Realms;
 
 namespace PerformanceTests.Comparison
@@ -81,6 +82,15 @@ namespace PerformanceTests.Comparison
         public partial DateTimeOffset CreatedAt { get; set; }
 
         public partial RealmCategory? Category { get; set; }
+    }
+
+    /// <summary>An ordered list of items, as a <c>CollectionView</c> bound to a list property shows it.</summary>
+    public partial class RealmItemList : IRealmObject
+    {
+        [PrimaryKey]
+        public partial int Id { get; set; }
+
+        public partial IList<RealmItem> Items { get; }
     }
 
     [SQLite.Table("Category")]

@@ -23,7 +23,7 @@ namespace PerformanceTests.Comparison
 
         public static RealmConfiguration RealmConfig(string path, bool encrypted = false) => new(path)
         {
-            Schema = new[] { typeof(RealmItem), typeof(RealmCategory) },
+            Schema = new[] { typeof(RealmItem), typeof(RealmCategory), typeof(RealmItemList) },
             EncryptionKey = encrypted ? EncryptionKey : null,
         };
 
