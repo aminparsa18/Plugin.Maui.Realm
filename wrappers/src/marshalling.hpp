@@ -152,8 +152,13 @@ typedef struct realm_decimal128 {
     uint64_t w[2];
 } realm_decimal128_t;
 
+// A link from managed code (an argument) carries the native Object of the managed handle; a link to managed code
+// (to_capi(Obj)) carries the row's key instead, and the managed handle creates an Object only when a call needs one.
 typedef struct realm_link {
-    Object* object;
+    union {
+        Object* object;
+        int64_t obj_key;
+    };
     TableKey table_key;
 } realm_link_t;
 

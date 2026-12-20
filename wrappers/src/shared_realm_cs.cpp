@@ -698,13 +698,15 @@ REALM_EXPORT uint64_t shared_realm_get_values_by_key(const SharedRealm& realm, T
     });
 }
 
-REALM_EXPORT Object* shared_realm_get_object_for_primary_key(SharedRealm& realm, TableKey table_key, realm_value_t primitive, NativeException::Marshallable& ex)
+// The key of the object with the primary key, without creating a native Object for it (see results_get_object_key).
+// Returns false, leaving *obj_key untouched, when there is none.
+REALM_EXPORT bool shared_realm_get_object_for_primary_key(SharedRealm& realm, TableKey table_key, realm_value_t primitive, int64_t* obj_key, NativeException::Marshallable& ex)
 {
-    return handle_errors(ex, [&]() -> Object* {
+    return handle_errors(ex, [&]() -> bool {
         realm->verify_thread();
 
         if (table_key == TableKey()) {
-            return nullptr;
+            return false;
         }
 
         const TableRef table = get_table(realm, table_key);
@@ -716,7 +718,7 @@ REALM_EXPORT Object* shared_realm_get_object_for_primary_key(SharedRealm& realm,
 
         const Property& primary_key_property = *object_schema.primary_key_property();
         if (!primary_key_property.type_is_nullable() && primitive.is_null()) {
-            return nullptr;
+            return false;
         }
 
         if (!primitive.is_null() && to_capi(primary_key_property.type) != primitive.type) {
@@ -724,12 +726,13 @@ REALM_EXPORT Object* shared_realm_get_object_for_primary_key(SharedRealm& realm,
         }
 
         const ColKey column_key = object_schema.primary_key_property()->column_key;
-        const ObjKey obj_key = table->find_first(column_key, from_capi(primitive));
-        if (!obj_key) {
-            return nullptr;
+        const ObjKey key = table->find_first(column_key, from_capi(primitive));
+        if (!key) {
+            return false;
         }
 
-        return new Object(realm, object_schema, table->get_object(obj_key));
+        *obj_key = key.value;
+        return true;
     });
 }
 

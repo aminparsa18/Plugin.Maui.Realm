@@ -103,7 +103,8 @@ internal class ObjectHandle : NotifiableObjectHandleBase
 #pragma warning restore IDE0049 // Naming Styles
     }
 
-    // A handle made from a row's keys (rows of results, see the keys constructor) has no native object at first: most
+    // A handle made from a row's keys (rows of results, Realm.Find, and every link native hands out: elements of lists
+    // and sets, link properties, dictionary and RealmValue links; see the keys constructor) has no native object at first: most
     // rows are only loaded, or read through the read cache, which needs none. Creating one per row (a heap object that
     // holds a reference to the Realm) and destroying it again after the finalizer ran made up about half the cost of
     // materializing a row. Reads go to native by the row's keys (shared_realm_get_value_by_key and _values_by_key),

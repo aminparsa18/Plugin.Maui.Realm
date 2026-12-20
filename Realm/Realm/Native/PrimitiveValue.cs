@@ -247,9 +247,10 @@ internal unsafe struct PrimitiveValue
 
     public readonly byte[] AsBinary() => data_value.AsBytes();
 
+    // A link from native carries the row's key, not a native object (see realm_link_t), so the handle is keys-only.
     public readonly IRealmObjectBase AsObject(Realm realm)
     {
-        var handle = new ObjectHandle(realm.SharedRealmHandle, link_value.object_ptr);
+        var handle = new ObjectHandle(realm.SharedRealmHandle, link_value.table_key, link_value.obj_key);
 
         // If Metadata doesn't contain the schema for this object, it's likely because
         // the value is Mixed and the object type was added by a newer version of the
@@ -279,7 +280,7 @@ internal unsafe struct PrimitiveValue
     {
         if (Type == RealmValueType.Object)
         {
-            handle = new ObjectHandle(realm.SharedRealmHandle, link_value.object_ptr);
+            handle = new ObjectHandle(realm.SharedRealmHandle, link_value.table_key, link_value.obj_key);
             return true;
         }
 
@@ -287,11 +288,17 @@ internal unsafe struct PrimitiveValue
         return false;
     }
 
-    [StructLayout(LayoutKind.Sequential)]
+    // realm_link_t: object_ptr in a link to native (an argument), obj_key in a link from native.
+    [StructLayout(LayoutKind.Explicit)]
     private struct LinkValue
     {
+        [FieldOffset(0)]
         public IntPtr object_ptr;
 
+        [FieldOffset(0)]
+        public readonly long obj_key;
+
+        [FieldOffset(8)]
         public readonly TableKey table_key;
     }
 

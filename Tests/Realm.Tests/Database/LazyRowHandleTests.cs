@@ -304,6 +304,198 @@ public class LazyRowHandleTests : RealmInstanceTest
         Assert.Throws<RealmClosedException>(() => row.Int);
     }
 
+    // Realm.Find and every link native hands out (list, set and dictionary elements, link properties, RealmValue links)
+    // give keys-only handles too.
+    [Fact]
+    public void Found_DeletedBeforeFirstUse_IsInvalid()
+    {
+        Seed(1);
+        var found = _realm.Find<CacheTestObject>(1L)!;
+
+        _realm.Write(() => _realm.RemoveAll<CacheTestObject>());
+
+        Assert.False(found.IsValid);
+        Assert.Throws<RealmInvalidObjectException>(() => found.Int);
+        Assert.Null(_realm.Find<CacheTestObject>(1L));
+    }
+
+    [Fact]
+    public void Found_ReadsWritesAndNotifies()
+    {
+        Seed(1);
+        var found = _realm.Find<CacheTestObject>(1L)!;
+        var changed = new List<string?>();
+        found.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+
+        Assert.Equal("one", found.Str);
+        _realm.Write(() => found.Str = "changed");
+        _realm.Refresh();
+
+        Assert.Equal("changed", _realm.Find<CacheTestObject>(1L)!.Str);
+        Assert.Contains(nameof(CacheTestObject.Str), changed);
+    }
+
+    [Fact]
+    public void ListAndSetElements_DeletedBeforeFirstUse_AreInvalid()
+    {
+        var owner = SeedOwner();
+        var fromList = owner.ListOfDogs[0];
+        var fromSet = owner.SetOfDogs.First();
+        var fromDict = owner.DictOfDogs["a"]!;
+        var fromLink = owner.TopDog!;
+
+        _realm.Write(() => _realm.RemoveAll<Dog>());
+
+        foreach (var dog in new[] { fromList, fromSet, fromDict, fromLink })
+        {
+            Assert.False(dog.IsValid);
+            Assert.Throws<RealmInvalidObjectException>(() => dog.Name);
+        }
+    }
+
+    [Fact]
+    public void ListAndSetElements_ReadEqualAndHashLikeFoundObjects()
+    {
+        var owner = SeedOwner();
+        var rex = _realm.All<Dog>().Single(d => d.Name == "Rex");
+
+        var fromList = owner.ListOfDogs.Single(d => d.Name == "Rex");
+        var fromSet = owner.SetOfDogs.Single(d => d.Name == "Rex");
+        var fromDict = owner.DictOfDogs["a"]!;
+
+        foreach (var dog in new[] { fromList, fromSet, fromDict, owner.TopDog! })
+        {
+            Assert.Equal(rex.GetHashCode(), dog.GetHashCode());
+            Assert.Equal(rex, dog);
+            Assert.Equal(3, dog.Age);
+            Assert.Equal(owner, dog.Owners.Single());
+        }
+    }
+
+    [Fact]
+    public void ListElement_AsArgument_AddsFindsAndRemoves()
+    {
+        var owner = SeedOwner();
+        var other = _realm.Write(() => _realm.Add(new Owner { Name = "other" }));
+
+        _realm.Write(() =>
+        {
+            other.ListOfDogs.Add(owner.ListOfDogs[1]);
+            other.SetOfDogs.Add(owner.SetOfDogs.First(d => d.Name == "Fido"));
+            other.TopDog = owner.ListOfDogs[0];
+        });
+
+        Assert.Equal("Fido", other.ListOfDogs.Single().Name);
+        Assert.Equal("Fido", other.SetOfDogs.Single().Name);
+        Assert.Equal("Rex", other.TopDog!.Name);
+        Assert.Equal(1, owner.ListOfDogs.IndexOf(owner.ListOfDogs[1]));
+        Assert.Contains(owner.SetOfDogs.First(), owner.SetOfDogs);
+
+        _realm.Write(() =>
+        {
+            Assert.True(owner.ListOfDogs.Remove(owner.ListOfDogs[0]));
+            Assert.True(owner.SetOfDogs.Remove(owner.SetOfDogs.First(d => d.Name == "Rex")));
+        });
+
+        Assert.Equal("Fido", owner.ListOfDogs.Single().Name);
+        Assert.Equal("Fido", owner.SetOfDogs.Single().Name);
+    }
+
+    [Fact]
+    public void ListElement_RemoveFromRealmAndThreadSafeReference()
+    {
+        TestHelpers.RunAsyncTest(async () =>
+        {
+            var owner = SeedOwner();
+            var reference = ThreadSafeReference.Create(owner.ListOfDogs[1]);
+            var config = _realm.Config;
+
+            var name = await Task.Run(() =>
+            {
+                using var otherRealm = GetRealm(config);
+                return otherRealm.ResolveReference(reference)!.Name;
+            });
+            Assert.Equal("Fido", name);
+
+            _realm.Write(() => _realm.Remove(owner.ListOfDogs[0]));
+
+            Assert.Equal("Fido", owner.ListOfDogs.Single().Name);
+            Assert.Null(owner.TopDog);
+        });
+    }
+
+    [Fact]
+    public void EmbeddedListElements_ReadWriteAndParent()
+    {
+        var parent = _realm.Write(() =>
+        {
+            var p = _realm.Add(new ObjectWithEmbeddedProperties());
+            p.ListOfAllTypesObjects.Add(new EmbeddedAllTypesObject { Int32Property = 1 });
+            p.ListOfAllTypesObjects.Add(new EmbeddedAllTypesObject { Int32Property = 2 });
+            p.DictionaryOfAllTypesObjects["a"] = new EmbeddedAllTypesObject { Int32Property = 3 };
+            return p;
+        });
+
+        var first = parent.ListOfAllTypesObjects[0];
+        var fromDict = parent.DictionaryOfAllTypesObjects["a"]!;
+        Assert.Equal(1, first.Int32Property);
+        Assert.Equal(3, fromDict.Int32Property);
+        Assert.Equal(parent, first.Parent);
+        Assert.Equal(parent, fromDict.Parent);
+
+        _realm.Write(() => parent.ListOfAllTypesObjects[1].Int32Property = 20);
+        Assert.Equal(20, parent.ListOfAllTypesObjects[1].Int32Property);
+
+        // Replacing an element deletes the embedded object it held.
+        var second = parent.ListOfAllTypesObjects[1];
+        _realm.Write(() => parent.ListOfAllTypesObjects[1] = new EmbeddedAllTypesObject { Int32Property = 30 });
+
+        Assert.False(second.IsValid);
+        Assert.Throws<RealmInvalidObjectException>(() => second.Int32Property);
+        Assert.Equal(30, parent.ListOfAllTypesObjects[1].Int32Property);
+    }
+
+    [Fact]
+    public void RealmValueLink_ReadsAndCompares()
+    {
+        var owner = SeedOwner();
+        var obj = Seed(1);
+        _realm.Write(() => obj.Mixed = RealmValue.Object(owner.ListOfDogs[0]));
+
+        var dog = obj.Mixed.As<Dog>();
+
+        Assert.Equal("Rex", dog.Name);
+        Assert.Equal(owner.TopDog, dog);
+        Assert.Equal(obj.Mixed, RealmValue.Object(owner.TopDog!));
+    }
+
+    [Fact]
+    public void FrozenListElement_ReadsItsValues()
+    {
+        var owner = SeedOwner();
+        var frozen = Freeze(owner);
+
+        _realm.Write(() => owner.ListOfDogs[0].Age = 10);
+
+        var dog = frozen.ListOfDogs[0];
+        Assert.True(dog.IsFrozen);
+        Assert.Equal(3, dog.Age);
+        Assert.Equal(5, Task.Run(() => frozen.ListOfDogs[1].Age).GetAwaiter().GetResult());
+    }
+
+    private Owner SeedOwner() => _realm.Write(() =>
+    {
+        var rex = new Dog { Name = "Rex", Age = 3 };
+        var fido = new Dog { Name = "Fido", Age = 5 };
+        var owner = new Owner { Name = "owner", TopDog = rex };
+        owner.ListOfDogs.Add(rex);
+        owner.ListOfDogs.Add(fido);
+        owner.SetOfDogs.Add(rex);
+        owner.SetOfDogs.Add(fido);
+        owner.DictOfDogs["a"] = rex;
+        return _realm.Add(owner);
+    });
+
     private CacheTestObject Seed(long id) => _realm.Write(() => _realm.Add(new CacheTestObject
     {
         Id = id,

@@ -209,7 +209,8 @@ internal class SharedRealmHandle : StandaloneHandle
         public static extern IntPtr get_object_by_key(SharedRealmHandle realmHandle, UInt32 table_key, Int64 obj_key, out NativeException ex);
 
         [DllImport(InteropConfig.DLL_NAME, EntryPoint = "shared_realm_get_object_for_primary_key", CallingConvention = CallingConvention.Cdecl)]
-        public static extern IntPtr get_object_for_primary_key(SharedRealmHandle realmHandle, UInt32 table_key, PrimitiveValue value, out NativeException ex);
+        [return: MarshalAs(UnmanagedType.U1)]
+        public static extern bool get_object_for_primary_key(SharedRealmHandle realmHandle, UInt32 table_key, PrimitiveValue value, out Int64 obj_key, out NativeException ex);
 
         [DllImport(InteropConfig.DLL_NAME, EntryPoint = "shared_realm_create_results", CallingConvention = CallingConvention.Cdecl)]
         public static extern IntPtr create_results(SharedRealmHandle sharedRealm, UInt32 table_key, out NativeException ex);
@@ -704,18 +705,13 @@ internal class SharedRealmHandle : StandaloneHandle
     public bool TryFindObject(TableKey tableKey, in RealmValue id, [MaybeNullWhen(false)] out ObjectHandle objectHandle)
     {
         var (primitiveValue, handles) = id.ToNative();
-        var result = NativeMethods.get_object_for_primary_key(this, tableKey.Value, primitiveValue, out var ex);
+        var found = NativeMethods.get_object_for_primary_key(this, tableKey.Value, primitiveValue, out var objKey, out var ex);
         handles?.Dispose();
         ex.ThrowIfNecessary();
 
-        if (result == IntPtr.Zero)
-        {
-            objectHandle = null;
-            return false;
-        }
-
-        objectHandle = new ObjectHandle(this, result);
-        return true;
+        // A keys-only handle: reading the found object needs no native object (see ObjectHandle).
+        objectHandle = found ? new ObjectHandle(this, tableKey, objKey) : null;
+        return found;
     }
 
     /// <summary>

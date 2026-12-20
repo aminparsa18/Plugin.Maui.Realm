@@ -138,15 +138,12 @@ const ObjectSchema& find_object_schema(const SharedRealm& realm, TableKey table_
     return *schema;
 }
 
-realm_value_t to_capi(Obj obj, SharedRealm realm)
+realm_value_t to_capi(Obj obj, SharedRealm)
 {
-    auto table_key = obj.get_table()->get_key();
-    auto object = new Object(realm, find_object_schema(realm, table_key), std::move(obj));
-
     realm_value_t val{};
     val.type = realm_value_type::RLM_TYPE_LINK;
-    val.link.object = object;
-    val.link.table_key = table_key;
+    val.link.obj_key = obj.get_key().value;
+    val.link.table_key = obj.get_table()->get_key();
     return val;
 }
 } // namespace realm::binding
