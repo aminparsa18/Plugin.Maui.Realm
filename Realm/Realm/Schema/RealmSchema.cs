@@ -86,7 +86,7 @@ public class RealmSchema : IReadOnlyCollection<ObjectSchema>
 
     internal static RealmSchema Default => _default.Value;
 
-    internal static RealmSchema Empty { get; } = new RealmSchema(new Dictionary<string, ObjectSchema>());
+    internal static RealmSchema Empty { get; } = new RealmSchema(Array.Empty<ObjectSchema>());
 
     /// <summary>
     /// Initializes a new instance of the <see cref="RealmSchema"/> class with a collection of <see cref="ObjectSchema"/>s.
@@ -95,13 +95,12 @@ public class RealmSchema : IReadOnlyCollection<ObjectSchema>
     /// A collection of <see cref="ObjectSchema"/> instances that will describe the types of objects contained in the <see cref="Realm"/>
     /// instance.
     /// </param>
-    private RealmSchema(IDictionary<string, ObjectSchema> objectSchemas)
+    private RealmSchema(ObjectSchema[] objectSchemas)
     {
         Argument.NotNull(objectSchemas, nameof(objectSchemas));
 
-        // A copy, so a builder changed after Build() does not change this schema (the ordered array is a copy too).
-        _ordered = new ObjectSchema[objectSchemas.Count];
-        objectSchemas.Values.CopyTo(_ordered, 0);
+        // The builder's copy, owned by this schema from now on, so a builder changed after Build() does not change it.
+        _ordered = objectSchemas;
         var byName = new Dictionary<string, ObjectSchema>(_ordered.Length);
         foreach (var objectSchema in _ordered)
         {
@@ -288,7 +287,7 @@ public class RealmSchema : IReadOnlyCollection<ObjectSchema>
         /// Constructs a <see cref="RealmSchema"/> from the properties added to this <see cref="Builder"/>.
         /// </summary>
         /// <returns>An immutable <see cref="RealmSchema"/> instance that contains the properties added to the <see cref="Builder"/>.</returns>
-        public RealmSchema Build() => new(_values);
+        public RealmSchema Build() => new(ToArray());
 
         /// <summary>
         /// Adds a new <see cref="ObjectSchema"/> to this <see cref="Builder"/>.
@@ -340,7 +339,7 @@ public class RealmSchema : IReadOnlyCollection<ObjectSchema>
 
             var objectSchema = ObjectSchema.FromType(type);
 
-            if (_values.TryGetValue(objectSchema.Name, out var existingOS) && existingOS.Type != null)
+            if (TryGetValue(objectSchema.Name, out var existingOS) && existingOS.Type != null)
             {
                 var duplicateType = existingOS.Type;
                 if (objectSchema.Type!.FullName != duplicateType.FullName)

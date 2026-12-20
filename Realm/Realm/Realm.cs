@@ -254,9 +254,20 @@ public class Realm : IDisposable
         _state.AddRealm(this);
 
         SharedRealmHandle = sharedRealmHandle;
-        Metadata = metadata ?? new RealmMetadata(schema.Select(CreateRealmObjectMetadata));
+        Metadata = metadata ?? CreateMetadata(schema);
         Schema = schema;
         IsFrozen = SharedRealmHandle.IsFrozen;
+    }
+
+    private RealmMetadata CreateMetadata(RealmSchema schema)
+    {
+        var result = new RealmMetadata();
+        foreach (var objectSchema in schema)
+        {
+            result.Add(CreateRealmObjectMetadata(objectSchema));
+        }
+
+        return result;
     }
 
     private Metadata CreateRealmObjectMetadata(ObjectSchema schema)
@@ -273,19 +284,7 @@ public class Realm : IDisposable
             helper = DynamicRealmObjectHelper.Instance(schema);
         }
 
-        var initPropertyMap = new Dictionary<string, IntPtr>(schema.Count);
-        var persistedProperties = -1;
-        var computedProperties = -1;
-
-        // We're taking advantage of the fact OS keeps property indices aligned
-        // with the property indices in ObjectSchema
-        foreach (var prop in schema)
-        {
-            var index = prop.Type.IsComputed() ? ++computedProperties : ++persistedProperties;
-            initPropertyMap[prop.Name] = (IntPtr)index;
-        }
-
-        return new Metadata(tableKey, helper, initPropertyMap, schema);
+        return new Metadata(tableKey, helper, schema);
     }
 
     /// <summary>
@@ -453,7 +452,11 @@ public class Realm : IDisposable
 
     internal RealmMetadata MergeSchema(RealmSchema schema)
     {
-        Metadata.Add(schema.Select(CreateRealmObjectMetadata));
+        foreach (var objectSchema in schema)
+        {
+            Metadata.Add(CreateRealmObjectMetadata(objectSchema));
+        }
+
         return Metadata;
     }
 
@@ -588,7 +591,7 @@ public class Realm : IDisposable
         bool hasPrimaryKey, in RealmValue primaryKey)
     {
         var accessor = obj.Accessor;
-        var creationValues = ArrayPool<RealmValue>.Shared.Rent(metadata.PropertyIndices.Count);
+        var creationValues = ArrayPool<RealmValue>.Shared.Rent(metadata.PropertyCount);
         byte[]? buffer = null;
         try
         {
@@ -1319,16 +1322,19 @@ public class Realm : IDisposable
     internal class RealmMetadata
     {
         private readonly Dictionary<string, Metadata> stringToRealmObjectMetadataDict;
-        private readonly Dictionary<TableKey, Metadata> tableKeyToRealmObjectMetadataDict;
+
+        // By table: core's table key carries the table's index in the file in its low 16 bits, so an array indexed by it
+        // finds the metadata without a dictionary keyed by the TableKey struct. Mono sets up each generic instantiation over
+        // a value type the first time a process uses it: that dictionary and the LINQ Select that filled it took 0.8 ms when
+        // the first Realm was opened on an iPhone. The full key is compared, so a key of a removed table is not mistaken
+        // for the table now at its index.
+        private Metadata?[] _byTableIndex = Array.Empty<Metadata?>();
 
         public IEnumerable<Metadata> Values => stringToRealmObjectMetadataDict.Values;
 
-        public RealmMetadata(IEnumerable<Metadata> objectsMetadata)
+        public RealmMetadata()
         {
             stringToRealmObjectMetadataDict = new Dictionary<string, Metadata>();
-            tableKeyToRealmObjectMetadataDict = new Dictionary<TableKey, Metadata>(TableKey.Comparer.Instance);
-
-            Add(objectsMetadata);
         }
 
         public bool TryGetValue(string? objectType, [MaybeNullWhen(false)] out Metadata metadata)
@@ -1342,34 +1348,56 @@ public class Realm : IDisposable
             return false;
         }
 
-        public bool TryGetValue(TableKey tablekey, [MaybeNullWhen(false)] out Metadata metadata) =>
-            tableKeyToRealmObjectMetadataDict.TryGetValue(tablekey, out metadata);
+        public bool TryGetValue(TableKey tablekey, [MaybeNullWhen(false)] out Metadata metadata)
+        {
+            var byTable = _byTableIndex;
+            var index = (int)(tablekey.Value & 0xFFFF);
+            if (index < byTable.Length && byTable[index] is { } found && found.TableKey == tablekey)
+            {
+                metadata = found;
+                return true;
+            }
+
+            metadata = null;
+            return false;
+        }
 
         public Metadata this[string objectType] => stringToRealmObjectMetadataDict[objectType];
 
-        public Metadata this[TableKey tablekey] => tableKeyToRealmObjectMetadataDict[tablekey];
+        public Metadata this[TableKey tablekey] => TryGetValue(tablekey, out var metadata)
+            ? metadata
+            : throw new KeyNotFoundException($"No object schema for the table key {tablekey.Value}.");
 
-        public void Add(IEnumerable<Metadata> objectsMetadata)
+        public void Add(Metadata objectMetadata)
         {
-            foreach (var objectMetadata in objectsMetadata)
+            if (stringToRealmObjectMetadataDict.ContainsKey(objectMetadata.Schema.Name))
             {
-                if (stringToRealmObjectMetadataDict.ContainsKey(objectMetadata.Schema.Name))
-                {
-                    Argument.AssertDebug($"Trying to add object schema to the string mapping that is already present: {objectMetadata.Schema.Name}");
-                }
-                else
-                {
-                    stringToRealmObjectMetadataDict[objectMetadata.Schema.Name] = objectMetadata;
-                }
+                Argument.AssertDebug($"Trying to add object schema to the string mapping that is already present: {objectMetadata.Schema.Name}");
+            }
+            else
+            {
+                stringToRealmObjectMetadataDict[objectMetadata.Schema.Name] = objectMetadata;
+            }
 
-                if (tableKeyToRealmObjectMetadataDict.ContainsKey(objectMetadata.TableKey))
-                {
-                    Argument.AssertDebug($"Trying to add object schema to the table key mapping that is already present: {objectMetadata.Schema.Name} - {objectMetadata.TableKey}");
-                }
-                else
-                {
-                    tableKeyToRealmObjectMetadataDict[objectMetadata.TableKey] = objectMetadata;
-                }
+            var index = (int)(objectMetadata.TableKey.Value & 0xFFFF);
+            var byTable = _byTableIndex;
+            if (index < byTable.Length && byTable[index] is not null)
+            {
+                Argument.AssertDebug($"Trying to add object schema to the table key mapping that is already present: {objectMetadata.Schema.Name} - {objectMetadata.TableKey}");
+                return;
+            }
+
+            if (index >= byTable.Length)
+            {
+                // A new array, filled before it is published: a RealmMetadata is shared with frozen Realms on other threads.
+                var grown = new Metadata?[Math.Max(index + 1, byTable.Length * 2)];
+                Array.Copy(byTable, grown, byTable.Length);
+                grown[index] = objectMetadata;
+                _byTableIndex = grown;
+            }
+            else
+            {
+                byTable[index] = objectMetadata;
             }
         }
     }

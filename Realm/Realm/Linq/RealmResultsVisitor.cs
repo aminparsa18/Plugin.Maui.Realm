@@ -59,7 +59,9 @@ internal class RealmResultsVisitor : ExpressionVisitor
 
     // The sort clauses added by OrderBy/ThenBy in this expression, and whether an OrderBy (which replaces any
     // earlier ordering) was among them. Reverse can only flip an ordering this expression fully defines.
-    private readonly List<(IntPtr[] Chain, bool Ascending)> _sortClauses = new();
+    // A class rather than a (IntPtr[], bool) tuple: Mono sets up each generic instantiation over a value type the first
+    // time a process uses it, and this list is filled by the first sorted query.
+    private readonly List<SortClause> _sortClauses = new();
     private bool _orderingIsKnown;
 
     private static class Methods
@@ -217,7 +219,19 @@ internal class RealmResultsVisitor : ExpressionVisitor
             _orderingIsKnown = true;
         }
 
-        _sortClauses.Add((propertyChain, isAscending));
+        _sortClauses.Add(new SortClause(propertyChain, isAscending));
+    }
+
+    private sealed class SortClause
+    {
+        public readonly IntPtr[] Chain;
+        public readonly bool Ascending;
+
+        public SortClause(IntPtr[] chain, bool ascending)
+        {
+            Chain = chain;
+            Ascending = ascending;
+        }
     }
 
     private ConstantExpression VisitAggregate(MethodCallExpression node)
@@ -349,9 +363,9 @@ internal class RealmResultsVisitor : ExpressionVisitor
 
         for (var i = 0; i < _sortClauses.Count; i++)
         {
-            var (chain, ascending) = _sortClauses[i];
-            _sortClauses[i] = (chain, !ascending);
-            _sortDescriptor.AddClause(_metadata.TableKey, chain, !ascending, replacing: i == 0);
+            var clause = _sortClauses[i];
+            _sortClauses[i] = new SortClause(clause.Chain, !clause.Ascending);
+            _sortDescriptor.AddClause(_metadata.TableKey, clause.Chain, !clause.Ascending, replacing: i == 0);
         }
     }
 
@@ -426,7 +440,7 @@ internal class RealmResultsVisitor : ExpressionVisitor
             }
 
             var columnName = GetColumnName(expression);
-            if (!metadata.PropertyIndices.TryGetValue(columnName, out var index))
+            if (!metadata.TryGetPropertyIndex(columnName, out var index))
             {
                 throw new NotSupportedException($"The property {columnName} is not a persisted property on {type.Name} so sorting by it is not allowed.");
             }
@@ -642,7 +656,7 @@ internal class RealmResultsVisitor : ExpressionVisitor
             {
                 var member = (MemberExpression)node.Arguments[0];
                 var columnName = GetColumnName(member, node.NodeType);
-                var propertyIndex = _metadata.PropertyIndices[columnName];
+                var propertyIndex = _metadata.GetPropertyIndexForQuery(columnName);
                 if (!TryExtractConstantValue(node.Arguments[1], out var argument) ||
                     argument is not GeoShapeBase geoShape)
                 {
@@ -707,7 +721,7 @@ internal class RealmResultsVisitor : ExpressionVisitor
                 }
 
                 var columnName = GetColumnName(member, node.NodeType);
-                var propertyIndex = _metadata.PropertyIndices[columnName];
+                var propertyIndex = _metadata.GetPropertyIndexForQuery(columnName);
 
                 _coreQueryHandle.GroupBegin();
                 _coreQueryHandle.NullEqual(_realm.SharedRealmHandle, propertyIndex);
@@ -761,7 +775,7 @@ internal class RealmResultsVisitor : ExpressionVisitor
                 }
 
                 var columnName = GetColumnName(member, node.NodeType);
-                var propertyIndex = _metadata.PropertyIndices[columnName];
+                var propertyIndex = _metadata.GetPropertyIndexForQuery(columnName);
 
                 if (!TryExtractConstantValue(node.Arguments[stringArgumentIndex], out var argument) ||
                     (argument != null && argument.GetType() != typeof(string)))
@@ -1113,7 +1127,7 @@ internal class RealmResultsVisitor : ExpressionVisitor
 
     private void AddQueryEqual(QueryHandle queryHandle, string columnName, object? value, Type columnType)
     {
-        var propertyIndex = _metadata.PropertyIndices[columnName];
+        var propertyIndex = _metadata.GetPropertyIndexForQuery(columnName);
 
         switch (value)
         {
@@ -1136,7 +1150,7 @@ internal class RealmResultsVisitor : ExpressionVisitor
 
     private void AddQueryNotEqual(QueryHandle queryHandle, string columnName, object? value, Type columnType)
     {
-        var propertyIndex = _metadata.PropertyIndices[columnName];
+        var propertyIndex = _metadata.GetPropertyIndexForQuery(columnName);
         switch (value)
         {
             case null:
@@ -1158,7 +1172,7 @@ internal class RealmResultsVisitor : ExpressionVisitor
 
     private void AddQueryLessThan(QueryHandle queryHandle, string columnName, object? value, Type columnType)
     {
-        var propertyIndex = _metadata.PropertyIndices[columnName];
+        var propertyIndex = _metadata.GetPropertyIndexForQuery(columnName);
         switch (value)
         {
             case string _:
@@ -1173,7 +1187,7 @@ internal class RealmResultsVisitor : ExpressionVisitor
 
     private void AddQueryLessThanOrEqual(QueryHandle queryHandle, string columnName, object? value, Type columnType)
     {
-        var propertyIndex = _metadata.PropertyIndices[columnName];
+        var propertyIndex = _metadata.GetPropertyIndexForQuery(columnName);
         switch (value)
         {
             case string _:
@@ -1188,7 +1202,7 @@ internal class RealmResultsVisitor : ExpressionVisitor
 
     private void AddQueryGreaterThan(QueryHandle queryHandle, string columnName, object? value, Type columnType)
     {
-        var propertyIndex = _metadata.PropertyIndices[columnName];
+        var propertyIndex = _metadata.GetPropertyIndexForQuery(columnName);
         switch (value)
         {
             case string _:
@@ -1203,7 +1217,7 @@ internal class RealmResultsVisitor : ExpressionVisitor
 
     private void AddQueryGreaterThanOrEqual(QueryHandle queryHandle, string columnName, object? value, Type columnType)
     {
-        var propertyIndex = _metadata.PropertyIndices[columnName];
+        var propertyIndex = _metadata.GetPropertyIndexForQuery(columnName);
         switch (value)
         {
             case string _:

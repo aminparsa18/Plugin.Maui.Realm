@@ -20,7 +20,6 @@ using System;
 using System.Collections;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
-using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.Linq;
 using Realms.Helpers;
@@ -54,11 +53,18 @@ public class ObjectSchema : IReadOnlyCollection<Property>
 
     private static readonly ConcurrentDictionary<Type, ObjectSchema> _cache = new();
 
-    private readonly ReadOnlyDictionary<string, Property> _properties;
+    // The properties by name. The value is a class wrapping the Property struct: a Dictionary<string, Property> (and its
+    // ReadOnlyDictionary) would be generic instantiations over a value type, which Mono sets up the first time a process
+    // uses them, and every model's generated schema builds one when the first Realm is opened.
+    private readonly Dictionary<string, PropertyEntry> _properties;
 
-    // The properties in the dictionary's order, for enumerating and for converting to native without LINQ or dictionary
+    // The properties in the order they were added to the builder, for enumerating and for converting to native without LINQ or dictionary
     // enumerators (each generic instantiation costs something the first time a process uses it).
     private readonly Property[] _ordered;
+
+    // The properties in order, for internal loops that must not go through IEnumerable<Property> (an enumerator over the
+    // Property struct is one more instantiation to set up on first use). Callers must not change the array.
+    internal Property[] OrderedProperties => _ordered;
 
     /// <summary>
     /// Gets the name of the original class declaration from which the schema was built.
@@ -70,7 +76,7 @@ public class ObjectSchema : IReadOnlyCollection<Property>
     /// Gets the number of properties in the schema, which is the persistent properties from the original class.
     /// </summary>
     /// <value>The number of persistent properties for the object.</value>
-    public int Count => _properties.Count;
+    public int Count => _ordered.Length;
 
     internal Property? PrimaryKeyProperty { get; }
 
@@ -87,21 +93,14 @@ public class ObjectSchema : IReadOnlyCollection<Property>
     /// <value>The type of ObjectSchema.</value>
     public ObjectType BaseType { get; }
 
-    private ObjectSchema(string name, ObjectType schemaType, IDictionary<string, Property> properties)
+    // properties is the builder's copy, owned by this schema from now on.
+    private ObjectSchema(string name, ObjectType schemaType, Property[] properties)
     {
         Name = name;
         BaseType = schemaType;
 
-        // A copy, so a builder changed after Build() does not change this schema (the ordered array is a copy too).
-        _ordered = new Property[properties.Count];
-        properties.Values.CopyTo(_ordered, 0);
-        var byName = new Dictionary<string, Property>(_ordered.Length);
-        foreach (var property in _ordered)
-        {
-            byName.Add(property.Name, property);
-        }
-
-        _properties = new ReadOnlyDictionary<string, Property>(byName);
+        _ordered = properties;
+        _properties = ByName(properties);
 
         foreach (var property in _ordered)
         {
@@ -137,12 +136,16 @@ public class ObjectSchema : IReadOnlyCollection<Property>
     {
         Name = native.name!;
         BaseType = native.table_type;
-        _properties = new(native.properties.ToEnumerable().ToDictionary(p => (string)p.name!, p => new Property(p)));
-        _ordered = new Property[_properties.Count];
-        _properties.Values.CopyTo(_ordered, 0);
+        _ordered = new Property[native.properties.Count];
+        for (var i = 0; i < _ordered.Length; i++)
+        {
+            _ordered[i] = new Property(native.properties[i]);
+        }
+
+        _properties = ByName(_ordered);
         if (native.primary_key)
         {
-            PrimaryKeyProperty = _properties[native.primary_key!];
+            PrimaryKeyProperty = _properties[native.primary_key!].Value;
         }
     }
 
@@ -158,7 +161,14 @@ public class ObjectSchema : IReadOnlyCollection<Property>
     {
         Argument.NotNullOrEmpty(name, nameof(name));
 
-        return _properties.TryGetValue(name, out property);
+        if (_properties.TryGetValue(name, out var entry))
+        {
+            property = entry.Value;
+            return true;
+        }
+
+        property = default;
+        return false;
     }
 
     /// <summary>
@@ -180,6 +190,27 @@ public class ObjectSchema : IReadOnlyCollection<Property>
         builder.Helper = Helper;
 
         return builder;
+    }
+
+    private static Dictionary<string, PropertyEntry> ByName(Property[] properties)
+    {
+        var result = new Dictionary<string, PropertyEntry>(properties.Length);
+        foreach (var property in properties)
+        {
+            result.Add(property.Name, new PropertyEntry(property));
+        }
+
+        return result;
+    }
+
+    private sealed class PropertyEntry
+    {
+        public readonly Property Value;
+
+        public PropertyEntry(Property value)
+        {
+            Value = value;
+        }
     }
 
     /// <inheritdoc/>
@@ -345,7 +376,7 @@ public class ObjectSchema : IReadOnlyCollection<Property>
         /// Constructs an <see cref="ObjectSchema"/> from the properties added to this <see cref="Builder"/>.
         /// </summary>
         /// <returns>An immutable <see cref="ObjectSchema"/> instance that contains the properties added to the <see cref="Builder"/>.</returns>
-        public ObjectSchema Build() => new(Name, RealmSchemaType, _values) { Type = Type, Helper = Helper };
+        public ObjectSchema Build() => new(Name, RealmSchemaType, ToArray()) { Type = Type, Helper = Helper };
 
         /// <summary>
         /// Adds a new <see cref="Property"/> to this <see cref="Builder"/>.

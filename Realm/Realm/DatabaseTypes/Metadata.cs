@@ -18,7 +18,6 @@
 
 using System;
 using System.Collections.Generic;
-using System.Collections.ObjectModel;
 using Realms.Native;
 using Realms.Schema;
 using Realms.Weaving;
@@ -31,33 +30,81 @@ internal class Metadata
 
     internal readonly IRealmObjectHelper Helper;
 
-    internal readonly IReadOnlyDictionary<string, IntPtr> PropertyIndices;
-
     internal readonly ObjectSchema Schema;
 
-    public Metadata(TableKey tableKey, IRealmObjectHelper helper, IDictionary<string, IntPtr> propertyIndices, ObjectSchema schema)
+    // Every property of the schema by name, with its index in this Realm's table and its read-cache slot. The value is a
+    // class, not an IntPtr or a tuple: Mono sets up each generic instantiation over a value type the first time a process
+    // uses it (Dictionary<string, IntPtr> and ReadOnlyDictionary<string, IntPtr> cost about 0.2 ms when the first Realm was
+    // opened on an iPhone), while a reference-type value shares code that is already set up.
+    private readonly Dictionary<string, NumberedProperty> _properties;
+
+    // The indices of the cacheable properties in slot order (see ObjectReadCache).
+    private readonly IntPtr[] _cachedPropertyIndices;
+
+    public Metadata(TableKey tableKey, IRealmObjectHelper helper, ObjectSchema schema)
     {
         TableKey = tableKey;
         Helper = helper;
-        PropertyIndices = new ReadOnlyDictionary<string, IntPtr>(propertyIndices);
         Schema = schema;
+
+        // Core keeps the property indices aligned with the order of the ObjectSchema, persisted and computed properties
+        // counted separately. The cache holds persisted primitive, string and RealmValue properties: not links,
+        // collections or backlinks, which are accessors already, and not byte[], which callers can change.
+        var ordered = schema.OrderedProperties;
+        var properties = new Dictionary<string, NumberedProperty>(ordered.Length);
+        var cached = new IntPtr[ordered.Length];
+        var cachedCount = 0;
+        var persisted = -1;
+        var computed = -1;
+        for (var i = 0; i < ordered.Length; i++)
+        {
+            var property = ordered[i];
+            var index = (IntPtr)(property.Type.IsComputed() ? ++computed : ++persisted);
+            var slot = -1;
+            if (IsCacheable(property.Type))
+            {
+                slot = cachedCount++;
+                cached[slot] = index;
+            }
+
+            properties[property.Name] = new NumberedProperty(property.Name, index, slot);
+        }
+
+        if (cachedCount < cached.Length)
+        {
+            var trimmed = new IntPtr[cachedCount];
+            Array.Copy(cached, trimmed, cachedCount);
+            cached = trimmed;
+        }
+
+        _properties = properties;
+        _cachedPropertyIndices = cached;
+    }
+
+    internal int PropertyCount => _properties.Count;
+
+    internal IntPtr[] CachedPropertyIndices => _cachedPropertyIndices;
+
+    internal bool TryGetPropertyIndex(string propertyName, out IntPtr index)
+    {
+        if (_properties.TryGetValue(propertyName, out var property))
+        {
+            index = property.Index;
+            return true;
+        }
+
+        index = IntPtr.Zero;
+        return false;
     }
 
     private CreationProperty[]? _creationProperties;
 
-    /// <summary>
-    /// The properties an added object can be created with in one native call (see Realm.AddInternal): persisted, not the
-    /// primary key, of a primitive type (no links, collections or <see cref="RealmValue"/>), and declared by the model
-    /// class with the same type. <paramref name="classSchema"/> is the class's own schema; it differs from
-    /// <see cref="Schema"/> when the schema was written by hand or the class does not match the file (during a migration).
-    /// The rest are copied by the generated code as before.
-    /// </summary>
     internal CreationProperty[] GetCreationProperties(ObjectSchema classSchema) => _creationProperties ??= FindCreationProperties(classSchema);
 
     private CreationProperty[] FindCreationProperties(ObjectSchema classSchema)
     {
         var result = new List<CreationProperty>();
-        foreach (var property in Schema)
+        foreach (var property in Schema.OrderedProperties)
         {
             var baseType = property.Type & ~PropertyType.Flags;
             if (property.IsPrimaryKey ||
@@ -65,7 +112,7 @@ internal class Metadata
                 baseType is PropertyType.Object or PropertyType.LinkingObjects or PropertyType.RealmValue ||
                 !classSchema.TryFindProperty(property.Name, out var classProperty) ||
                 classProperty.Type != property.Type ||
-                !PropertyIndices.TryGetValue(property.Name, out var index))
+                !TryGetPropertyIndex(property.Name, out var index))
             {
                 continue;
             }
@@ -78,79 +125,15 @@ internal class Metadata
 
     internal readonly record struct CreationProperty(string Name, IntPtr Index);
 
-    // A class as the value, not a (IntPtr, int) tuple: Mono sets up each generic instantiation over a value type the first
-    // time a process uses it, which made the first read of a model cost about 0.7 ms on an iPhone; a reference-type value
-    // shares code that is already set up.
-    private Dictionary<string, NumberedProperty>? _readProperties;
-    private IntPtr[]? _cachedPropertyIndices;
-
-    /// <summary>
-    /// Gets the indices of the persisted properties the read cache holds, in cache-slot order (see
-    /// <see cref="ObjectReadCache"/>).
-    /// </summary>
-    internal IntPtr[] CachedPropertyIndices
-    {
-        get
-        {
-            if (_cachedPropertyIndices is null)
-            {
-                BuildReadProperties();
-            }
-
-            return _cachedPropertyIndices!;
-        }
-    }
-
-    /// <summary>
-    /// Gets a property's index, and its slot in the read cache, or -1 when the cache does not hold it.
-    /// </summary>
     public IntPtr GetPropertyIndex(string propertyName, out int cacheSlot)
     {
-        if ((_readProperties ?? BuildReadProperties()).TryGetValue(propertyName, out var result))
+        if (_properties.TryGetValue(propertyName, out var result))
         {
             cacheSlot = result.Slot;
             return result.Index;
         }
 
         throw new MissingMemberException(Schema.Name, propertyName);
-    }
-
-    // The cache holds persisted primitive, string and RealmValue properties: not links, collections or backlinks,
-    // which are accessors already, and not byte[], which callers can change.
-    private Dictionary<string, NumberedProperty> BuildReadProperties()
-    {
-        var result = new Dictionary<string, NumberedProperty>(PropertyIndices.Count);
-
-        // The indices in slot order, in an array rather than a List<IntPtr> (another value-type instantiation).
-        var cached = new IntPtr[Schema.Count];
-        var cachedCount = 0;
-        foreach (var property in Schema)
-        {
-            if (!PropertyIndices.TryGetValue(property.Name, out var index))
-            {
-                continue;
-            }
-
-            var slot = -1;
-            if (IsCacheable(property.Type))
-            {
-                slot = cachedCount++;
-                cached[slot] = index;
-            }
-
-            result[property.Name] = new NumberedProperty(property.Name, index, slot);
-        }
-
-        if (cachedCount < cached.Length)
-        {
-            var trimmed = new IntPtr[cachedCount];
-            Array.Copy(cached, trimmed, cachedCount);
-            cached = trimmed;
-        }
-
-        _cachedPropertyIndices = cached;
-        _readProperties = result;
-        return result;
     }
 
     private static bool IsCacheable(PropertyType type) =>
@@ -231,11 +214,16 @@ internal class Metadata
 
     public IntPtr GetPropertyIndex(string propertyName)
     {
-        if (PropertyIndices.TryGetValue(propertyName, out var result))
+        if (_properties.TryGetValue(propertyName, out var result))
         {
-            return result;
+            return result.Index;
         }
 
         throw new MissingMemberException(Schema.Name, propertyName);
     }
+
+    // For the query translator, which has always reported a property missing from this Realm's schema as a missing key.
+    internal IntPtr GetPropertyIndexForQuery(string propertyName) => _properties.TryGetValue(propertyName, out var result)
+        ? result.Index
+        : throw new KeyNotFoundException($"The given key '{propertyName}' was not present in the dictionary.");
 }
