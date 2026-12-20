@@ -46,8 +46,16 @@ internal static class NativeCommon
                 {
                     if (libraryName == InteropConfig.DLL_NAME)
                     {
-                        libraryName = "@rpath/realm-wrappers.framework/realm-wrappers";
-                        return NativeLibrary.Load(libraryName, assembly, DllImportSearchPath.ApplicationDirectory);
+                        // The framework is in the app bundle's Frameworks folder (and already loaded, the app links it). Load it by
+                        // its full path: the probing overload below first tries about ten names that do not exist (prefixes,
+                        // suffixes, the app directory), and each failed dlopen costs about 0.1 ms on a device.
+                        var path = System.IO.Path.Combine(AppContext.BaseDirectory, "Frameworks", "realm-wrappers.framework", "realm-wrappers");
+                        if (NativeLibrary.TryLoad(path, out var handle))
+                        {
+                            return handle;
+                        }
+
+                        return NativeLibrary.Load("@rpath/realm-wrappers.framework/realm-wrappers", assembly, DllImportSearchPath.ApplicationDirectory);
                     }
 
                     return NativeLibrary.Load(libraryName, assembly, searchPath);
