@@ -150,7 +150,7 @@ internal static class RealmGroupBy<TElement>
     // shared code is compiled.
     [UnconditionalSuppressMessage("AOT", "IL3050", Justification = "The key type is a reference type: Create<TKey> uses the shared code that Create<string> compiles.")]
     [UnconditionalSuppressMessage("Trimming", "IL2060", Justification = "Create is kept by the DynamicDependency below.")]
-    [DynamicDependency(nameof(Create), typeof(RealmGroupBy<>))]
+    [DynamicDependency("Create``1", typeof(RealmGroupBy<>))]
     private static object CreateForReferenceKey(Type keyType, GroupByArguments args)
     {
         if (keyType == typeof(string))

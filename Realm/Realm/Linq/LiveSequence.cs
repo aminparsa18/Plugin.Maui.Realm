@@ -30,8 +30,8 @@ namespace Realms;
 /// The result of <c>Select(d => d.Property)</c>, <c>GroupBy(d => d.Property)</c> or <c>DefaultIfEmpty()</c> over a Realm query: a live, read-only list
 /// over the query's results. Count and the indexer read the results as they are now, and <see cref="CollectionChanged"/>
 /// and <see cref="PropertyChanged"/> follow the results' change notifications, so a MAUI CollectionView or Picker bound
-/// to it stays up to date. It is not a Realm collection: operators applied to it run in memory with LINQ to Objects,
-/// over the values at the time they are enumerated.
+/// to it stays up to date. It is not a Realm collection: operators applied to it run in memory (see
+/// <see cref="InMemoryQueryProvider"/>), over the values at the time they are enumerated.
 /// </summary>
 /// <typeparam name="T">The type of the values.</typeparam>
 /// <remarks>
@@ -39,7 +39,7 @@ namespace Realms;
 /// is created where the results' object type is only known at run time, and making a generic type over it there would
 /// need code generated at run time (NativeAOT).
 /// </remarks>
-internal sealed class LiveSequence<T> : IQueryable<T>, IReadOnlyList<T>, IList, INotifyCollectionChanged, INotifyPropertyChanged
+internal sealed class LiveSequence<T> : IQueryable<T>, IInMemoryQueryable, IReadOnlyList<T>, IList, INotifyCollectionChanged, INotifyPropertyChanged
 {
     private readonly ILiveSequenceSource _source;
     private readonly Func<object, T> _project;
@@ -60,8 +60,6 @@ internal sealed class LiveSequence<T> : IQueryable<T>, IReadOnlyList<T>, IList, 
     // and the default.
     private int _lastSourceCount;
 
-    private IQueryable<T>? _query;
-
     private LiveSequence(ILiveSequenceSource source, Func<object, T> project, KeyPathsCollection? keyPaths, bool defaultIfEmpty, T defaultValue)
     {
         _source = source;
@@ -69,6 +67,7 @@ internal sealed class LiveSequence<T> : IQueryable<T>, IReadOnlyList<T>, IList, 
         _keyPaths = keyPaths;
         _defaultIfEmpty = defaultIfEmpty;
         _defaultValue = defaultValue;
+        Expression = Expression.Constant(this);
     }
 
     /// <summary>
@@ -106,8 +105,7 @@ internal sealed class LiveSequence<T> : IQueryable<T>, IReadOnlyList<T>, IList, 
 
     public IEnumerator<T> GetEnumerator() => Values().GetEnumerator();
 
-    // A plain iterator, not this list: AsQueryable returns an IQueryable source unchanged, and Expression and Provider
-    // would then refer to themselves.
+    // A plain iterator over the values as they are now; the in-memory operators run over it.
     private IEnumerable<T> Values()
     {
         var any = false;
@@ -125,14 +123,16 @@ internal sealed class LiveSequence<T> : IQueryable<T>, IReadOnlyList<T>, IList, 
 
     IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
 
-    // Operators applied to this list run with LINQ to Objects over its current values.
-    private IQueryable<T> Query => _query ??= Values().AsQueryable();
-
     public Type ElementType => typeof(T);
 
-    public Expression Expression => Query.Expression;
+    public Expression Expression { get; }
 
-    public IQueryProvider Provider => Query.Provider;
+    // Operators applied to this list run in memory over its current values.
+    public IQueryProvider Provider => InMemoryQueryProvider.Instance;
+
+    IQueryable<TResult> IInMemoryQueryable.CreateQuery<TResult>(MethodCallExpression call) => InMemoryOperators<T>.CreateQuery<TResult>(Values(), call);
+
+    TResult IInMemoryQueryable.Execute<TResult>(MethodCallExpression call) => InMemoryOperators<T>.Execute<TResult>(Values(), call);
 
     public event NotifyCollectionChangedEventHandler? CollectionChanged
     {

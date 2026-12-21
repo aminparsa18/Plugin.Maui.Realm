@@ -708,7 +708,8 @@ internal class RealmResultsVisitor : ExpressionVisitor
         {
             Visit(node.Arguments[0]);
             var lambda = (LambdaExpression)StripQuotes(node.Arguments[1]);
-            VisitPredicate(Expression.Lambda(PredicateSimplifier.Simplify(Expression.Not(lambda.Body)), lambda.Parameters));
+            // The delegate type of the original lambda (Func<T, bool>): inferring it would need code generated at run time.
+            VisitPredicate(Expression.Lambda(lambda.Type, PredicateSimplifier.Simplify(Expression.Not(lambda.Body)), lambda.Parameters));
             return Expression.Constant(CountMatches() == 0);
         }
 

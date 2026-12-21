@@ -48,6 +48,14 @@ All notable changes to Plugin.Maui.Realm are documented in this file. The format
   model's properties were numeric (the switch expression took the arms' common type). Each value now keeps its type.
 
 ### Changed
+- Operators applied after `Select`, `GroupBy` or `DefaultIfEmpty` over a Realm query run on the library's own in-memory
+  provider instead of `AsQueryable()`'s, which found `Enumerable` methods by reflection and was not safe with trimming or
+  NativeAOT. The library is back to zero IL warnings. Supported: `Where`, `Select`, `SelectMany`, `OrderBy`/`ThenBy`
+  (and descending), `Distinct`, `DistinctBy`, `Take`, `Skip`, `TakeLast`, `SkipLast`, `TakeWhile`, `SkipWhile`,
+  `Reverse`, `DefaultIfEmpty`, `Append`, `Prepend`, `Concat`, `Cast`, `OfType`, `Count`, `LongCount`, `Any`, `All`,
+  `First`/`Last`/`Single` (and `OrDefault`), `ElementAt`, `ElementAtOrDefault`, `Contains`, `Min`, `Max`, `MinBy`,
+  `MaxBy`, `Sum`, `Average` and `GroupBy(key)`. Any other operator throws `NotSupportedException`; call `AsEnumerable()` or `ToList()`
+  first for those. An ordering comparer must also implement `System.Collections.IComparer` (`StringComparer` does).
 - Opening a Realm file of up to 32 MB asks the system to start reading it into its cache (`F_RDADVISE` on iOS,
   `posix_fadvise` on Android). On iOS the file is usually not cached when an app starts, and the first query waited on
   about 100 page faults that read from storage one by one. On an iPhone 14 Plus with a 2 MB file, open, first lookup,
