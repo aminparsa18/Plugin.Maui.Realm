@@ -100,7 +100,7 @@ jobs:
       run: dotnet publish Tests/SourceGenerators/Realm.SourceGenerator.Tests -c Release
     - name: Run the tests
       # The tests locate their fixtures relative to the exe, so it must stay under the test project folder.
-      run: ./Tests/SourceGenerators/Realm.SourceGenerator.Tests/bin/Release/net11.0/publish/Realm.SourceGenerator.Tests -junit TestResults.xml
+      run: ./Tests/SourceGenerators/Realm.SourceGenerator.Tests/bin/Release/net10.0/publish/Realm.SourceGenerator.Tests -junit TestResults.xml
     - name: Publish Unit Test Results
       if: always()
       uses: dorny/test-reporter@31a54ee7ebcacc03a09ea97a7e5465a47b84aea5
