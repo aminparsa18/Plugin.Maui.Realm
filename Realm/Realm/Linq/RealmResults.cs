@@ -26,7 +26,7 @@ namespace Realms;
 
 // Note: we need ICollection<T> implementation to allow Results to be used for RealmDictionary.Keys, RealmDictionary.Values.
 // The regular array implements ICollection<T> so we're not doing anything particularly unusual here.
-internal class RealmResults<T> : RealmCollectionBase<T>, IOrderedQueryable<T>, IQueryableCollection, ICollection<T>
+internal class RealmResults<T> : RealmCollectionBase<T>, IOrderedQueryable<T>, IQueryableCollection, ICollection<T>, ILiveSequenceSource
 {
     private readonly ResultsHandle? _handle;
 
@@ -153,6 +153,17 @@ internal class RealmResults<T> : RealmCollectionBase<T>, IOrderedQueryable<T>, I
 
     /// <inheritdoc/>
     public override string ToString() => $"RealmResults: {ResultsHandle.Description}";
+
+    int ILiveSequenceSource.Count => Count;
+
+    bool ILiveSequenceSource.IsValid => IsValid;
+
+    System.Collections.IEnumerable ILiveSequenceSource.Items => this;
+
+    object ILiveSequenceSource.GetItem(int index) => this[index]!;
+
+    IDisposable ILiveSequenceSource.Subscribe(Action<ChangeSet?> onChange, KeyPathsCollection keyPaths)
+        => SubscribeForNotifications((_, changes) => onChange(changes), keyPaths);
 
     void ICollection<T>.Add(T item) => throw new NotSupportedException("Adding elements to the Results collection is not supported.");
 

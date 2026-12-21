@@ -54,22 +54,20 @@ internal class RealmResultsVisitor : ExpressionVisitor
     private readonly List<string> _stringFilters = new();
     private readonly List<QueryArgument> _stringArguments = new();
 
-    // DISTINCT(...), LIMIT(n), SORT(...) and filter steps, in call order. Core applies them one after the other, after
-    // the filter and the first ordering. Once a Take or DistinctBy has added a step, an ordering becomes a SORT step and
-    // a Where becomes a filter step (core's query filters before every step, so it cannot hold that filter).
+    // DISTINCT(...), LIMIT(n), SORT(...), filter and reverse steps, in call order. Core applies them one after the other,
+    // after the filter and the first ordering. Once Take, DistinctBy or Reverse has added a step, an ordering becomes a
+    // SORT step and a Where becomes a filter step (core's query filters before every step, so it cannot hold that filter).
     private readonly List<TailStep> _descriptorTail = new();
 
-    // The index in _descriptorTail of the SORT step that OrderBy, ThenBy and Reverse write to, or -1 when the last
-    // step is not a sort.
+    // The index in _descriptorTail of the SORT step that OrderBy and ThenBy write to, or -1 when the last step is not a
+    // sort.
     private int _tailSortIndex = -1;
 
-    // The sort clauses that define the current order (added by OrderBy/ThenBy, or flipped by Reverse), and whether an
-    // OrderBy (which replaces any earlier ordering) was among them. Reverse can only flip an ordering this expression
-    // fully defines. Take and DistinctBy keep the order, so the clauses stay valid after them.
-    // A class rather than a (IntPtr[], bool) tuple: Mono sets up each generic instantiation over a value type the first
-    // time a process uses it, and this list is filled by the first sorted query.
+    // Whether a LIMIT or DISTINCT step has been added: a later filter must then be a step of its own (see TailStep).
+    private bool _tailSelectsRows;
+
+    // The clauses of that SORT step, so that ThenBy can extend it.
     private readonly List<SortClause> _sortClauses = new();
-    private bool _orderingIsKnown;
 
     private static class Methods
     {
@@ -157,7 +155,9 @@ internal class RealmResultsVisitor : ExpressionVisitor
 
     private void VisitPredicate(LambdaExpression lambda)
     {
-        if (_descriptorTail.Count > 0)
+        // After a Take or DistinctBy the filter must run after them, as a step of its own. After sorts and reverses only,
+        // it goes to the query like any other, where core can use indexes.
+        if (_tailSelectsRows)
         {
             // Translated to the query language, which core parses again on the thread that runs the step.
             var arguments = new List<QueryArgument>();
@@ -220,24 +220,21 @@ internal class RealmResultsVisitor : ExpressionVisitor
         if (_descriptorTail.Count == 0)
         {
             _sortDescriptor.AddClause(_metadata.TableKey, propertyChain, isAscending, isReplacing);
+            return;
         }
-        else if (!isReplacing && _tailSortIndex < 0)
+
+        if (!isReplacing && _tailSortIndex < 0)
         {
-            throw new NotSupportedException("ThenBy cannot follow Take or DistinctBy directly. Start the new ordering with OrderBy.");
+            throw new NotSupportedException("ThenBy cannot follow Take, DistinctBy or Reverse directly. Start the new ordering with OrderBy.");
         }
 
         if (isReplacing)
         {
             _sortClauses.Clear();
-            _orderingIsKnown = true;
         }
 
-        _sortClauses.Add(new SortClause(propertyChain, body, isAscending));
-
-        if (_descriptorTail.Count > 0)
-        {
-            WriteTailSort();
-        }
+        _sortClauses.Add(new SortClause(body, isAscending));
+        WriteTailSort();
     }
 
     // Writes the current sort clauses as the SORT step after the last Take or DistinctBy. Core keeps the incoming order
@@ -261,30 +258,42 @@ internal class RealmResultsVisitor : ExpressionVisitor
     {
         _descriptorTail.Add(step);
         _tailSortIndex = -1;
+        _tailSelectsRows |= step.SelectsRows;
     }
 
-    // A SORT, DISTINCT or LIMIT step, or (with FilterArguments) a filter predicate in the query language.
+    // A SORT, DISTINCT or LIMIT step in the query language; a filter predicate in the query language (with
+    // FilterArguments); or a reverse step.
     private sealed class TailStep
     {
+        public static readonly TailStep Reverse = new(string.Empty, isReverse: true);
+
         public readonly string Text;
         public readonly QueryArgument[]? FilterArguments;
+        public readonly bool IsReverse;
 
-        public TailStep(string text, QueryArgument[]? filterArguments = null)
+        // LIMIT and DISTINCT decide which rows a later filter sees. Sorts, reverses and filters only reorder or remove
+        // rows, so a filter after them gives the same rows as one before them.
+        public readonly bool SelectsRows;
+
+        public TailStep(string text, QueryArgument[]? filterArguments = null, bool isReverse = false, bool selectsRows = false)
         {
             Text = text;
             FilterArguments = filterArguments;
+            IsReverse = isReverse;
+            SelectsRows = selectsRows;
         }
+
+        // Applied through the string query language, together with the steps around it.
+        public bool IsDescriptor => FilterArguments == null && !IsReverse;
     }
 
     private sealed class SortClause
     {
-        public readonly IntPtr[] Chain;
         public readonly MemberExpression Member;
         public readonly bool Ascending;
 
-        public SortClause(IntPtr[] chain, MemberExpression member, bool ascending)
+        public SortClause(MemberExpression member, bool ascending)
         {
-            Chain = chain;
             Member = member;
             Ascending = ascending;
         }
@@ -405,27 +414,18 @@ internal class RealmResultsVisitor : ExpressionVisitor
 
     internal static bool IsIdentitySelector(LambdaExpression lambda) => lambda.Parameters.Count == 1 && lambda.Body == lambda.Parameters[0];
 
+    // LINQ's Reverse reverses the sequence as it is: whatever order the earlier steps produce (the table or collection
+    // order when nothing sorts), and rows that compare equal swap places too. Two in a row cancel out.
     private void ReverseOrdering()
     {
-        if (!_orderingIsKnown)
+        if (_descriptorTail.Count > 0 && _descriptorTail[^1].IsReverse)
         {
-            throw new NotSupportedException("Reverse is only supported after OrderBy or OrderByDescending (and ThenBy), because Realm has no natural order to reverse.");
+            _descriptorTail.RemoveAt(_descriptorTail.Count - 1);
+            _tailSortIndex = -1;
+            return;
         }
 
-        for (var i = 0; i < _sortClauses.Count; i++)
-        {
-            var clause = _sortClauses[i];
-            _sortClauses[i] = new SortClause(clause.Chain, clause.Member, !clause.Ascending);
-            if (_descriptorTail.Count == 0)
-            {
-                _sortDescriptor.AddClause(_metadata.TableKey, clause.Chain, !clause.Ascending, replacing: i == 0);
-            }
-        }
-
-        if (_descriptorTail.Count > 0)
-        {
-            WriteTailSort();
-        }
+        AddTailStep(TailStep.Reverse);
     }
 
     private string GetDistinctKey(Expression key)
@@ -574,7 +574,7 @@ internal class RealmResultsVisitor : ExpressionVisitor
                 throw new NotSupportedException($"The method '{node.Method}' has to be invoked with an integer constant or closure variable");
             }
 
-            AddTailStep(new TailStep($"LIMIT({Math.Max(takeCount, 0)})"));
+            AddTailStep(new TailStep($"LIMIT({Math.Max(takeCount, 0)})", selectsRows: true));
             return node;
         }
 
@@ -591,7 +591,7 @@ internal class RealmResultsVisitor : ExpressionVisitor
             var keys = keyBody is NewExpression newKey
                 ? newKey.Arguments.Select(a => GetDistinctKey(a)).ToArray()
                 : new[] { GetDistinctKey(keyBody) };
-            AddTailStep(new TailStep($"DISTINCT({string.Join(", ", keys)})"));
+            AddTailStep(new TailStep($"DISTINCT({string.Join(", ", keys)})", selectsRows: true));
             return node;
         }
 
@@ -1572,7 +1572,7 @@ internal class RealmResultsVisitor : ExpressionVisitor
 
     private int AppendDescriptorSteps(System.Text.StringBuilder query, int index)
     {
-        for (; index < _descriptorTail.Count && _descriptorTail[index].FilterArguments == null; index++)
+        for (; index < _descriptorTail.Count && _descriptorTail[index].IsDescriptor; index++)
         {
             query.Append(' ').Append(_descriptorTail[index].Text);
         }
@@ -1589,7 +1589,7 @@ internal class RealmResultsVisitor : ExpressionVisitor
             var previous = results;
             try
             {
-                results = previous.AppendFilter(step.Text, step.FilterArguments!);
+                results = step.IsReverse ? previous.AppendReverse() : previous.AppendFilter(step.Text, step.FilterArguments!);
             }
             finally
             {
@@ -1603,7 +1603,7 @@ internal class RealmResultsVisitor : ExpressionVisitor
                 previous = results;
                 try
                 {
-                    results = previous.GetFilteredResults(descriptors.ToString(), Array.Empty<QueryArgument>());
+                    results = previous.AppendOrdering(descriptors.ToString());
                 }
                 finally
                 {
@@ -1650,10 +1650,20 @@ internal class RealmResultsVisitor : ExpressionVisitor
         }
 
         var query = BuildStringQuery(out var nextStep);
+        if (_stringFilters.Count == 0 && nextStep == 0)
+        {
+            // Only reverse or filter steps (OrderBy(...).Reverse()): no query string to parse.
+            return ApplyTailFrom(results, 0);
+        }
+
         ResultsHandle filtered;
         using (results)
         {
-            filtered = results.GetFilteredResults(query, _stringArguments.ToArray());
+            // Without string filters the query string is "TRUEPREDICATE <steps>": add the steps only, so that no condition
+            // is added to the query.
+            filtered = _stringFilters.Count == 0
+                ? results.AppendOrdering(query)
+                : results.GetFilteredResults(query, _stringArguments.ToArray());
         }
 
         return ApplyTailFrom(filtered, nextStep);

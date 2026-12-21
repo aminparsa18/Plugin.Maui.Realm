@@ -17,7 +17,12 @@
 ////////////////////////////////////////////////////////////////////////////
 
 using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Collections.Specialized;
+using System.ComponentModel;
 using System.Linq;
+using System.Threading;
 using Xunit;
 
 namespace Realms.Tests.Database;
@@ -105,6 +110,112 @@ public class SelectProjectionTests : RealmInstanceTest
     }
 
     [Fact]
+    public void Select_IsALiveList()
+    {
+        var names = _realm.All<Dog>().Select(d => d.Name);
+        var list = Assert.IsAssignableFrom<IReadOnlyList<string?>>(names);
+        Assert.Equal(Data.Length, list.Count);
+        Assert.Equal("Fido", list[1]);
+        Assert.Equal("Spot", ((IList)names)[2]);
+
+        _realm.Write(() => _realm.Add(new Dog { Name = "Ace", Age = 20 }));
+        Assert.Equal(Data.Length + 1, list.Count);
+        Assert.Equal("Ace", list[^1]);
+    }
+
+    [Fact]
+    public void Select_RaisesCollectionChanged()
+    {
+        var names = _realm.All<Dog>().Select(d => d.Name);
+        var events = new List<NotifyCollectionChangedEventArgs>();
+        var countChanges = 0;
+        ((INotifyCollectionChanged)names).CollectionChanged += (sender, e) =>
+        {
+            Assert.Same(names, sender);
+            events.Add(e);
+        };
+        ((INotifyPropertyChanged)names).PropertyChanged += (_, e) => countChanges += e.PropertyName == "Count" ? 1 : 0;
+        _realm.Refresh();
+
+        // The first delivery has no change set, so the list asks to be read again.
+        Assert.Equal(NotifyCollectionChangedAction.Reset, Assert.Single(events).Action);
+        events.Clear();
+
+        RunOnOtherThread(r => r.Write(() => r.Add(new Dog { Name = "Ace", Age = 20 })));
+        _realm.Refresh();
+        var added = Assert.Single(events);
+        Assert.Equal(NotifyCollectionChangedAction.Add, added.Action);
+        Assert.Equal(Data.Length, added.NewStartingIndex);
+        Assert.Equal("Ace", Assert.Single(added.NewItems!.Cast<string>()));
+        events.Clear();
+
+        // A change of the projected property replaces the value.
+        RunOnOtherThread(r => r.Write(() => r.All<Dog>().Single(d => d.Name == "Fido").Name = "Fido II"));
+        _realm.Refresh();
+        var replaced = Assert.Single(events);
+        Assert.Equal(NotifyCollectionChangedAction.Replace, replaced.Action);
+        Assert.Equal(1, replaced.NewStartingIndex);
+        Assert.Equal("Fido II", Assert.Single(replaced.NewItems!.Cast<string>()));
+        events.Clear();
+
+        // A change of another property changes no value.
+        RunOnOtherThread(r => r.Write(() => r.All<Dog>().Single(d => d.Name == "Rex").Age = 30));
+        _realm.Refresh();
+        Assert.Empty(events);
+
+        RunOnOtherThread(r => r.Write(() => r.Remove(r.All<Dog>().Single(d => d.Name == "Spot"))));
+        _realm.Refresh();
+        var removed = Assert.Single(events);
+        Assert.Equal(NotifyCollectionChangedAction.Remove, removed.Action);
+        Assert.Equal(2, removed.OldStartingIndex);
+        Assert.True(countChanges >= 3);
+    }
+
+    [Fact]
+    public void Select_OverALink_FollowsTheLinkedObject()
+    {
+        var topDogNames = _realm.All<Owner>().Where(o => o.TopDog != null).OrderBy(o => o.Name).Select(o => o.TopDog!.Name);
+        var events = new List<NotifyCollectionChangedEventArgs>();
+        ((INotifyCollectionChanged)topDogNames).CollectionChanged += (_, e) => events.Add(e);
+        _realm.Refresh();
+        events.Clear();
+
+        // Carl's top dog is Spot.
+        RunOnOtherThread(r => r.Write(() => r.All<Dog>().Single(d => d.Name == "Spot").Name = "Spotty"));
+        _realm.Refresh();
+        var replaced = Assert.Single(events);
+        Assert.Equal(NotifyCollectionChangedAction.Replace, replaced.Action);
+        Assert.Equal(2, replaced.NewStartingIndex);
+        Assert.Equal("Spotty", ((IReadOnlyList<string?>)topDogNames)[2]);
+    }
+
+    [Fact]
+    public void Select_UnsubscribingStopsEvents()
+    {
+        var names = _realm.All<Dog>().Select(d => d.Name);
+        var events = 0;
+        NotifyCollectionChangedEventHandler handler = (_, _) => events++;
+        ((INotifyCollectionChanged)names).CollectionChanged += handler;
+        _realm.Refresh();
+        ((INotifyCollectionChanged)names).CollectionChanged -= handler;
+        events = 0;
+
+        RunOnOtherThread(r => r.Write(() => r.Add(new Dog { Name = "Ace", Age = 20 })));
+        _realm.Refresh();
+        Assert.Equal(0, events);
+    }
+
+    [Fact]
+    public void Select_IsReadOnly()
+    {
+        var names = (IList)_realm.All<Dog>().Select(d => d.Name);
+        Assert.True(names.IsReadOnly);
+        Assert.Throws<NotSupportedException>(() => names.Add("x"));
+        Assert.Equal(1, names.IndexOf("Fido"));
+        Assert.True(names.Contains("Max"));
+    }
+
+    [Fact]
     public void Select_Identity_KeepsALiveQuery()
     {
         var query = _realm.All<Dog>().Where(d => d.Age > 2).Select(d => d);
@@ -129,5 +240,29 @@ public class SelectProjectionTests : RealmInstanceTest
         Assert.Throws<NotSupportedException>(() => _realm.All<Owner>().Select(o => o.ListOfDogs).ToList());
         Assert.Throws<NotSupportedException>(() => dogs.Select((d, i) => d.Name).ToList());
         Assert.Throws<NotSupportedException>(() => dogs.Select(d => d.Name!.Length).ToList());
+    }
+
+    private void RunOnOtherThread(Action<Realm> action)
+    {
+        Exception? caught = null;
+        var config = _configuration;
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                using var r = Realm.GetInstance(config);
+                action(r);
+            }
+            catch (Exception ex)
+            {
+                caught = ex;
+            }
+        });
+        thread.Start();
+        thread.Join();
+        if (caught != null)
+        {
+            throw caught;
+        }
     }
 }

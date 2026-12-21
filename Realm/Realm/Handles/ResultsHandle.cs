@@ -79,6 +79,13 @@ internal class ResultsHandle : CollectionHandleBase
             [MarshalAs(UnmanagedType.LPArray), In] NativeQueryArgument[] arguments, IntPtr args_count,
             out NativeException ex);
 
+        [DllImport(InteropConfig.DLL_NAME, EntryPoint = "results_append_ordering", CallingConvention = CallingConvention.Cdecl)]
+        public static extern IntPtr append_ordering(ResultsHandle results,
+            [MarshalAs(UnmanagedType.LPWStr)] string query_buf, IntPtr query_len, out NativeException ex);
+
+        [DllImport(InteropConfig.DLL_NAME, EntryPoint = "results_append_reverse", CallingConvention = CallingConvention.Cdecl)]
+        public static extern IntPtr append_reverse(ResultsHandle results, out NativeException ex);
+
         [DllImport(InteropConfig.DLL_NAME, EntryPoint = "results_find_value", CallingConvention = CallingConvention.Cdecl)]
         public static extern IntPtr find_value(ResultsHandle results, PrimitiveValue value, out NativeException ex);
 
@@ -293,6 +300,30 @@ internal class ResultsHandle : CollectionHandleBase
         var ptr = NativeMethods.append_filter(this, query, query.IntPtrLength(), nativeArgs, (IntPtr)nativeArgs.Length, out var ex);
         handles.Dispose();
 
+        ex.ThrowIfNecessary();
+        return new ResultsHandle(Root!, ptr);
+    }
+
+    /// <summary>
+    /// Returns these results with the SORT, DISTINCT and LIMIT steps of <paramref name="steps"/> ("TRUEPREDICATE LIMIT(5)")
+    /// appended. Unlike <see cref="CollectionHandleBase.GetFilteredResults"/>, nothing is added to the query, which keeps
+    /// core's paths for queries without conditions.
+    /// </summary>
+    public ResultsHandle AppendOrdering(string steps)
+    {
+        EnsureIsOpen();
+
+        var ptr = NativeMethods.append_ordering(this, steps, steps.IntPtrLength(), out var ex);
+        ex.ThrowIfNecessary();
+        return new ResultsHandle(Root!, ptr);
+    }
+
+    /// <summary>Returns these results in the opposite order, as a step after their sort, distinct, limit and filter steps.</summary>
+    public ResultsHandle AppendReverse()
+    {
+        EnsureIsOpen();
+
+        var ptr = NativeMethods.append_reverse(this, out var ex);
         ex.ThrowIfNecessary();
         return new ResultsHandle(Root!, ptr);
     }

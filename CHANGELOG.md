@@ -12,8 +12,18 @@ All notable changes to Plugin.Maui.Realm are documented in this file. The format
   where they used to throw. Realm applies each step in the order written and the results stay live. A `Where` there is
   a new filter step in core (a `FilterDescriptor` that parses the query again for the table it runs on, so it also works
   on the notifier thread) and a new wrapper export, `results_append_filter`.
+- LINQ: `Reverse` works without an ordering and anywhere in a query. It reverses the results exactly as LINQ to Objects
+  does, including the order of rows that compare equal (`OrderBy(...).Reverse()` used to keep ties in their order).
+  Without an ordering, `realm.All<T>().Reverse()` returns the newest objects first. Core patch (`ReverseDescriptor`) and
+  a new wrapper export, `results_append_reverse`.
+- LINQ: `Select(d => d.Property)` and `DefaultIfEmpty()` over a Realm query return a live read-only list
+  (`IReadOnlyList<T>`, `IList`, `INotifyCollectionChanged`, `INotifyPropertyChanged`) instead of a sequence evaluated
+  on each enumeration, so a MAUI `CollectionView` or `Picker` can bind to it. A projection raises a replace when the
+  projected property changes, and nothing when another property does.
 
 ### Fixed
+- `Take(n)` on a list's `AsRealmQueryable()` reported the list's full count, and the rows past `n` read as `null`
+  (core counted the matches of a query over a list without its limit). Core patch.
 - The source generator's by-name `GetValue` of an unmanaged object returned an `int` property as a `float` when all of the
   model's properties were numeric (the switch expression took the arms' common type). Each value now keeps its type.
 

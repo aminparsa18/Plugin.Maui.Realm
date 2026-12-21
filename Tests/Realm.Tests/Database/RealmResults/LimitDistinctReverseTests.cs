@@ -396,10 +396,116 @@ public class LimitDistinctReverseTests : RealmInstanceTest
     }
 
     [Fact]
-    public void Reverse_WithoutOrdering_Throws()
+    public void Reverse_WithoutOrdering_ReversesInsertionOrder()
     {
-        var ex = Assert.Throws<NotSupportedException>(() => _realm.All<Dog>().Reverse().ToList());
-        Assert.Contains("after OrderBy", ex.Message);
-        Assert.Throws<NotSupportedException>(() => _realm.All<Dog>().Take(3).Reverse().ToList());
+        // Objects are added in Data order and a query without an ordering returns them in that order.
+        Assert.Equal(Data.Select(d => d.Name), Names(_realm.All<Dog>()));
+        Assert.Equal(Data.Reverse().Select(d => d.Name), Names(_realm.All<Dog>().Reverse()));
+        Assert.Equal(Data.Take(3).Reverse().Select(d => d.Name), Names(_realm.All<Dog>().Take(3).Reverse()));
+        Assert.Equal(Data.Reverse().Take(3).Select(d => d.Name), Names(_realm.All<Dog>().Reverse().Take(3)));
+        Assert.Equal(Data.Where(d => d.Age > 1).Reverse().Select(d => d.Name), Names(_realm.All<Dog>().Where(d => d.Age > 1).Reverse()));
+        Assert.Equal(Data.Select(d => d.Name), Names(_realm.All<Dog>().Reverse().Reverse()));
+    }
+
+    [Fact]
+    public void Reverse_AfterOrderBy_SwapsTiesLikeLinq()
+    {
+        // Ages 1, 5 and 9 appear twice. LINQ's Reverse also reverses the order of rows that compare equal.
+        Assert.Equal(Data.OrderBy(d => d.Age).Reverse().Select(d => d.Name), Names(_realm.All<Dog>().OrderBy(d => d.Age).Reverse()));
+        Assert.Equal(Data.OrderBy(d => d.Age).Reverse().Take(3).Select(d => d.Name), Names(_realm.All<Dog>().OrderBy(d => d.Age).Reverse().Take(3)));
+    }
+
+    [Fact]
+    public void Where_AfterReverse()
+    {
+        var dogs = _realm.All<Dog>().OrderBy(d => d.Name).Reverse().Where(d => d.Age > 1);
+        Assert.Equal(Data.OrderBy(d => d.Name, StringComparer.Ordinal).Reverse().Where(d => d.Age > 1).Select(d => d.Name), Names(dogs));
+        Assert.Equal(Data.Count(d => d.Age > 1), _realm.All<Dog>().Reverse().Count(d => d.Age > 1));
+        Assert.Equal(Data.Reverse().First(d => d.Age == 5).Name, _realm.All<Dog>().Reverse().First(d => d.Age == 5).Name);
+    }
+
+    [Fact]
+    public void OrderBy_AfterReverse_KeepsTheReversedOrderOfTies()
+    {
+        var dogs = _realm.All<Dog>().Reverse().OrderBy(d => d.Age);
+        Assert.Equal(Data.Reverse().OrderBy(d => d.Age).Select(d => d.Name), Names(dogs));
+    }
+
+    [Fact]
+    public void Reverse_OnAList_ReversesTheListOrder()
+    {
+        var owner = _realm.All<Owner>().Single(o => o.Name == "Carl");
+        _realm.Write(() =>
+        {
+            foreach (var name in new[] { "Spot", "Rex", "Fido" })
+            {
+                owner.ListOfDogs.Add(_realm.All<Dog>().Single(d => d.Name == name));
+            }
+        });
+
+        var dogs = owner.ListOfDogs.AsRealmQueryable();
+        Assert.Equal(new[] { "Spot", "Rex", "Fido" }, Names(dogs));
+        Assert.Equal(new[] { "Fido", "Rex", "Spot" }, Names(dogs.Reverse()));
+        Assert.Equal(new[] { "Fido", "Rex" }, Names(dogs.Reverse().Take(2)));
+    }
+
+    [Fact]
+    public void Take_OnAList_CountsTheLimitedRows()
+    {
+        // Core counted every row of a query over a list, ignoring the limit, so the last indices read as null.
+        var owner = _realm.All<Owner>().Single(o => o.Name == "Carl");
+        _realm.Write(() =>
+        {
+            foreach (var dog in _realm.All<Dog>())
+            {
+                owner.ListOfDogs.Add(dog);
+            }
+        });
+
+        var dogs = owner.ListOfDogs.AsRealmQueryable();
+        Assert.Equal(2, dogs.Take(2).Count());
+        Assert.Equal(2, dogs.Take(2).AsRealmCollection().Count);
+        Assert.Equal(Data.Take(2).Select(d => d.Name), Names(dogs.Take(2)));
+        Assert.Equal(2, dogs.Where(d => d.Age > 1).Take(2).AsRealmCollection().Count);
+        Assert.Equal(Data.Length, dogs.Take(100).AsRealmCollection().Count);
+    }
+
+    [Fact]
+    public void Reverse_IndexOfAndContains()
+    {
+        var dogs = _realm.All<Dog>().Reverse().AsRealmCollection();
+        var rex = _realm.All<Dog>().Single(d => d.Name == "Rex");
+        Assert.Equal(Data.Length - 1, dogs.IndexOf(rex));
+        Assert.True(_realm.All<Dog>().Reverse().Contains(rex));
+        Assert.Equal("Rex", _realm.All<Dog>().Reverse().Last().Name);
+    }
+
+    [Fact]
+    public void Reverse_RaisesNotifications()
+    {
+        // The notifier must not treat reversed results as being in table order.
+        var dogs = _realm.All<Dog>().Reverse();
+        ChangeSet? lastChanges = null;
+        using var token = dogs.SubscribeForNotifications((_, changes) =>
+        {
+            if (changes != null)
+            {
+                lastChanges = changes;
+            }
+        });
+        _realm.Refresh();
+
+        RunOnOtherThread(r => r.Write(() => r.Add(new Dog { Name = "Ace", Age = 2 })));
+        _realm.Refresh();
+
+        Assert.NotNull(lastChanges);
+        Assert.Equal(new[] { 0 }, lastChanges!.InsertedIndices);
+        Assert.Empty(lastChanges.DeletedIndices);
+        Assert.Equal("Ace", dogs.First().Name);
+
+        RunOnOtherThread(r => r.Write(() => r.Remove(r.All<Dog>().Single(d => d.Name == "Rex"))));
+        _realm.Refresh();
+
+        Assert.Equal(new[] { Data.Length }, lastChanges!.DeletedIndices);
     }
 }

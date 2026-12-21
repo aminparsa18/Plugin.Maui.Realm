@@ -315,88 +315,8 @@ public abstract class RealmCollectionBase<T>
         }
         else if (change != null)
         {
-            if (change.IsCleared)
-            {
-                RaiseCollectionChanged(new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Reset));
-                RaisePropertyChanged();
-                return;
-            }
-
-            if (change.Moves.Length > 0 &&
-                change.Moves.Length == change.InsertedIndices.Length &&
-                change.Moves.Length == change.DeletedIndices.Length)
-            {
-                var ordered = change.Moves.OrderBy(m => m.From);
-                var movedPositions = -1;
-                var isConsecutiveMove = true;
-                foreach (var item in ordered)
-                {
-                    if (movedPositions == -1)
-                    {
-                        movedPositions = item.To - item.From;
-                    }
-                    else if (item.To - item.From != movedPositions)
-                    {
-                        isConsecutiveMove = false;
-                        break;
-                    }
-                }
-
-                if (isConsecutiveMove)
-                {
-                    var initialItem = ordered.First();
-                    var movedItems = Enumerable.Range(initialItem.To, change.Moves.Length)
-                                               .Select(i => sender[i])
-                                               .ToList();
-
-                    RaiseCollectionChanged(new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Move, movedItems, initialItem.To, initialItem.From));
-                }
-                else
-                {
-                    RaiseCollectionChanged(new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Reset));
-                }
-
-                RaisePropertyChanged();
-                return;
-            }
-
-            // InvalidRealmObject is used to go around a bug in WPF (<see href="https://github.com/realm/realm-dotnet/issues/1903">#1903</see>)
-            var raiseRemoved = TryGetConsecutive(change.DeletedIndices, _ => InvalidObject.Instance, out var removedItems, out var removedStartIndex);
-
-            var raiseAdded = TryGetConsecutive(change.InsertedIndices, i => this[i], out var addedItems, out var addedStartIndex);
-
-            var raiseReplaced = TryGetConsecutive(change.NewModifiedIndices, i => this[i], out var replacedItems, out var replacedStartIndex);
-
-            // Only raise specialized notifications if we have exactly one change type to report
-            if (raiseAdded + raiseReplaced + raiseRemoved == 1)
-            {
-                if (removedItems != null)
-                {
-                    RaiseCollectionChanged(new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Remove, removedItems, removedStartIndex));
-                    RaisePropertyChanged();
-                }
-                else if (addedItems != null)
-                {
-                    RaiseCollectionChanged(new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Add, addedItems, addedStartIndex));
-                    RaisePropertyChanged();
-                }
-                else if (replacedItems != null)
-                {
-                    // Until we get a snapshot of the old collection, we won't be able to provide meaningful value for old items.
-                    var oldItems = Enumerable.Range(0, replacedItems.Count).Select(_ => InvalidObject.Instance).ToList();
-                    RaiseCollectionChanged(new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Replace, replacedItems, oldItems, replacedStartIndex));
-                    RaisePropertyChanged();
-                }
-                else
-                {
-                    Debug.Assert(false, "This should never happen");
-                }
-            }
-            else
-            {
-                RaiseCollectionChanged(new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Reset));
-                RaisePropertyChanged();
-            }
+            RaiseCollectionChanged(CollectionChangedEvents.ToArgs(change, i => sender[i]));
+            RaisePropertyChanged();
         }
     }
 
@@ -409,27 +329,6 @@ public abstract class RealmCollectionBase<T>
     {
         _propertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Count)));
         _propertyChanged?.Invoke(this, new PropertyChangedEventArgs("Item[]"));
-    }
-
-    private static int TryGetConsecutive(int[] indices, Func<int, object?> getter, out IList? items, out int startIndex)
-    {
-        items = null;
-
-        if (indices.Length > 0)
-        {
-            startIndex = indices.Min();
-            if (indices.Max() - startIndex == indices.Length - 1)
-            {
-                items = Enumerable.Range(startIndex, indices.Length)
-                                  .Select(getter)
-                                  .ToList();
-
-                return 1;
-            }
-        }
-
-        startIndex = -1;
-        return 0;
     }
 
     [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "This is called when subscribing to events and the dispose token is retained by the collection.")]
@@ -816,5 +715,93 @@ public sealed class InvalidObject
     {
         // This is to resolve the WPF bug
         return true;
+    }
+}
+
+/// <summary>Translates Realm change sets into <see cref="INotifyCollectionChanged"/> events.</summary>
+internal static class CollectionChangedEvents
+{
+    /// <summary>
+    /// The <see cref="INotifyCollectionChanged"/> event for a change set: a single Add, Remove, Replace or Move when the
+    /// change is one consecutive block of one kind, Reset otherwise. <paramref name="itemAt"/> reads an item of the
+    /// collection after the change.
+    /// </summary>
+    internal static NotifyCollectionChangedEventArgs ToArgs(ChangeSet change, Func<int, object?> itemAt)
+    {
+        if (change.IsCleared)
+        {
+            return new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Reset);
+        }
+
+        if (change.Moves.Length > 0 &&
+            change.Moves.Length == change.InsertedIndices.Length &&
+            change.Moves.Length == change.DeletedIndices.Length)
+        {
+            var ordered = change.Moves.OrderBy(m => m.From);
+            var movedPositions = -1;
+            foreach (var item in ordered)
+            {
+                if (movedPositions == -1)
+                {
+                    movedPositions = item.To - item.From;
+                }
+                else if (item.To - item.From != movedPositions)
+                {
+                    return new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Reset);
+                }
+            }
+
+            var initialItem = ordered.First();
+            var movedItems = Enumerable.Range(initialItem.To, change.Moves.Length).Select(itemAt).ToList();
+            return new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Move, movedItems, initialItem.To, initialItem.From);
+        }
+
+        // InvalidRealmObject is used to go around a bug in WPF (<see href="https://github.com/realm/realm-dotnet/issues/1903">#1903</see>)
+        var raiseRemoved = TryGetConsecutive(change.DeletedIndices, _ => InvalidObject.Instance, out var removedItems, out var removedStartIndex);
+
+        var raiseAdded = TryGetConsecutive(change.InsertedIndices, itemAt, out var addedItems, out var addedStartIndex);
+
+        var raiseReplaced = TryGetConsecutive(change.NewModifiedIndices, itemAt, out var replacedItems, out var replacedStartIndex);
+
+        // Only raise specialized notifications if we have exactly one change type to report
+        if (raiseAdded + raiseReplaced + raiseRemoved != 1)
+        {
+            return new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Reset);
+        }
+
+        if (removedItems != null)
+        {
+            return new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Remove, removedItems, removedStartIndex);
+        }
+
+        if (addedItems != null)
+        {
+            return new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Add, addedItems, addedStartIndex);
+        }
+
+        // Until we get a snapshot of the old collection, we won't be able to provide meaningful value for old items.
+        var oldItems = Enumerable.Range(0, replacedItems!.Count).Select(_ => InvalidObject.Instance).ToList();
+        return new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Replace, replacedItems, oldItems, replacedStartIndex);
+    }
+
+    private static int TryGetConsecutive(int[] indices, Func<int, object?> getter, out IList? items, out int startIndex)
+    {
+        items = null;
+
+        if (indices.Length > 0)
+        {
+            startIndex = indices.Min();
+            if (indices.Max() - startIndex == indices.Length - 1)
+            {
+                items = Enumerable.Range(startIndex, indices.Length)
+                                  .Select(getter)
+                                  .ToList();
+
+                return 1;
+            }
+        }
+
+        startIndex = -1;
+        return 0;
     }
 }

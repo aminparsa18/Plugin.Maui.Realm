@@ -75,9 +75,9 @@ internal class RealmResultsProvider : IQueryProvider
         return e;
     }
 
-    // Select(x => x.Prop) over a Realm query. The result is a sequence of plain values, evaluated again each time it
-    // is enumerated; every operator applied after Select runs in memory over those values.
-    private IQueryable<T> CreateProjection<T>(MethodCallExpression select)
+    // Select(x => x.Prop) over a Realm query: a live list of the property's values (see LiveSequence). Every operator
+    // applied after Select runs in memory over those values.
+    private LiveSequence<T> CreateProjection<T>(MethodCallExpression select)
     {
         const string Unsupported = "Select is supported with a single persisted property, a path through links, or the object itself, for example Select(d => d.Name). To project a computed value or several properties, materialize the query first with ToList() or AsEnumerable() and use LINQ to objects.";
 
@@ -95,22 +95,21 @@ internal class RealmResultsProvider : IQueryProvider
 
         var names = MakeVisitor().GetPersistedPath(body);
 
-        var source = select.Arguments[0];
-        IEnumerable<T> Iterate()
+        // Change notifications take the C# property names.
+        var keyPath = new List<string>();
+        for (var member = body as MemberExpression; member != null; member = member.Expression as MemberExpression)
         {
-            foreach (IRealmObjectBase obj in (IEnumerable)CreateQuery(source))
-            {
-                yield return RealmResultsVisitor.ReadPath(obj, names).As<T>();
-            }
+            keyPath.Insert(0, member.Member.Name);
         }
 
-        return Iterate().AsQueryable();
+        var source = (ILiveSequenceSource)CreateQuery(select.Arguments[0]);
+        return LiveSequence<T>.Projection(source, obj => RealmResultsVisitor.ReadPath((IRealmObjectBase)obj, names).As<T>(), string.Join(".", keyPath));
     }
 
     // DefaultIfEmpty() / DefaultIfEmpty(value): the rows of the query, or a single default when there are none. The
-    // default can be null, which a Realm collection cannot contain, so the result is an in-memory sequence that is
-    // evaluated again each time it is enumerated.
-    private IQueryable<T> CreateDefaultIfEmpty<T>(MethodCallExpression call)
+    // default can be null, which a Realm collection cannot contain, so the result is a live list over the query (see
+    // LiveSequence) rather than a Realm collection.
+    private LiveSequence<T> CreateDefaultIfEmpty<T>(MethodCallExpression call)
     {
         T? defaultValue = default;
         if (call.Arguments.Count == 2)
@@ -123,23 +122,8 @@ internal class RealmResultsProvider : IQueryProvider
             defaultValue = (T?)value;
         }
 
-        var source = call.Arguments[0];
-        IEnumerable<T?> Iterate()
-        {
-            var any = false;
-            foreach (var item in CreateQuery<T>(source))
-            {
-                any = true;
-                yield return item;
-            }
-
-            if (!any)
-            {
-                yield return defaultValue;
-            }
-        }
-
-        return Iterate().AsQueryable()!;
+        var source = (ILiveSequenceSource)CreateQuery<T>(call.Arguments[0]);
+        return LiveSequence<T>.DefaultIfEmpty(source, defaultValue!);
     }
 
     private static bool IsCollection(Type type) => type != typeof(string) && type != typeof(byte[]) && typeof(IEnumerable).IsAssignableFrom(type);

@@ -17,7 +17,11 @@
 ////////////////////////////////////////////////////////////////////////////
 
 using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Collections.Specialized;
 using System.Linq;
+using System.Threading;
 using Xunit;
 
 namespace Realms.Tests.Database;
@@ -84,10 +88,77 @@ public class DefaultIfEmptyTests : RealmInstanceTest
     }
 
     [Fact]
+    public void DefaultIfEmpty_IsALiveList()
+    {
+        var dogs = _realm.All<Dog>().Where(d => d.Age > 100).DefaultIfEmpty();
+        var list = Assert.IsAssignableFrom<IReadOnlyList<Dog?>>(dogs);
+        Assert.Equal(1, list.Count);
+        Assert.Null(list[0]);
+        Assert.Null(((IList)dogs)[0]);
+
+        _realm.Write(() => _realm.Add(new Dog { Name = "Ace", Age = 200 }));
+        Assert.Equal("Ace", Assert.Single(list)!.Name);
+    }
+
+    [Fact]
+    public void DefaultIfEmpty_RaisesCollectionChanged()
+    {
+        var dogs = _realm.All<Dog>().Where(d => d.Age > 100).DefaultIfEmpty();
+        var events = new List<NotifyCollectionChangedEventArgs>();
+        ((INotifyCollectionChanged)dogs).CollectionChanged += (_, e) => events.Add(e);
+        _realm.Refresh();
+        events.Clear();
+
+        // From the default to rows: read again.
+        RunOnOtherThread(r => r.Write(() => r.Add(new Dog { Name = "Ace", Age = 200 })));
+        _realm.Refresh();
+        Assert.Equal(NotifyCollectionChangedAction.Reset, Assert.Single(events).Action);
+        events.Clear();
+
+        // Between rows: the usual events.
+        RunOnOtherThread(r => r.Write(() => r.Add(new Dog { Name = "Bo", Age = 300 })));
+        _realm.Refresh();
+        var added = Assert.Single(events);
+        Assert.Equal(NotifyCollectionChangedAction.Add, added.Action);
+        Assert.Equal(1, added.NewStartingIndex);
+        events.Clear();
+
+        // Back to the default: read again.
+        RunOnOtherThread(r => r.Write(() => r.RemoveRange(r.All<Dog>().Where(d => d.Age > 100))));
+        _realm.Refresh();
+        Assert.Equal(NotifyCollectionChangedAction.Reset, Assert.Single(events).Action);
+        Assert.Null(Assert.Single((IReadOnlyList<Dog?>)dogs));
+    }
+
+    [Fact]
     public void DefaultIfEmpty_AfterSelect()
     {
         var ages = _realm.All<Dog>().Where(d => d.Age > 100).Select(d => d.Age);
         Assert.Equal(0, ages.DefaultIfEmpty().Single());
         Assert.Equal(-1, ages.DefaultIfEmpty(-1).Single());
+    }
+
+    private void RunOnOtherThread(Action<Realm> action)
+    {
+        Exception? caught = null;
+        var config = _configuration;
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                using var r = Realm.GetInstance(config);
+                action(r);
+            }
+            catch (Exception ex)
+            {
+                caught = ex;
+            }
+        });
+        thread.Start();
+        thread.Join();
+        if (caught != null)
+        {
+            throw caught;
+        }
     }
 }
