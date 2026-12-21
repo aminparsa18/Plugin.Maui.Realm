@@ -23,8 +23,9 @@
     </NativeReference>
   </ItemGroup>
 
-  <!-- There is no Windows native library yet. Say so at build time instead of failing at the first Realm call. -->
+  <!-- Windows is not supported (no native library). Say so at build time instead of failing at the first Realm call.
+       The default MAUI template adds a -windows target framework when building on Windows, so this fires for such apps. -->
   <Target Name="_PluginMauiRealmWarnWindows" BeforeTargets="CoreCompile" Condition="$(TargetFramework.Contains('-windows'))">
-    <Warning Code="PMREALM001" Text="Plugin.Maui.Realm does not include a native library for Windows yet. The app builds, but the first call into Realm will throw. Supported targets: Android (arm64, x64) and iOS." />
+    <Warning Code="PMREALM001" Text="Plugin.Maui.Realm does not support Windows: the package has no native library for it. The app builds, but the first call into Realm will throw. Supported targets: Android (arm64, x64) and iOS." />
   </Target>
 </Project>

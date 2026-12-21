@@ -61,7 +61,7 @@ public partial class Item : IRealmObject
   `Realm` package removed these in 20.0.
 - Target frameworks other than `net10.0`, and the platforms Xamarin, Unity,
   UWP, Avalonia, tvOS and Mac Catalyst.
-- Windows has no native library in the package yet. See
+- Windows is not supported: the package has no native library for it. See
   [Platform and Framework Compatibility](compatibility.md).
 
 ## Queries

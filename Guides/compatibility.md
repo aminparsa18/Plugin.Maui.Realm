@@ -11,7 +11,7 @@ contains these native builds:
 | --- | --- |
 |Android|Supported on `arm64-v8a` and `x86_64` devices and emulators. The native libraries are built for API level 21 and later and are 16 KB page-size aligned. Other ABIs (`armeabi-v7a`, `x86`) are not included.|
 |iOS|`arm64` devices and the simulator. The native library's deployment target is iOS 12.0.|
-|Windows|Not available yet: no native build is included. A Windows build of an app that references the package reports warning `PMREALM001`.|
+|Windows|Not supported: no native build is included. A Windows build of an app that references the package reports warning `PMREALM001`.|
 |Mac Catalyst|Not supported.|
 
 Use your MAUI app's own minimum OS versions (`SupportedOSPlatformVersion`) as
@@ -67,7 +67,7 @@ trimmer and the NativeAOT compiler keep it. You don't need `[Preserve]`,
 |Android, `TrimMode=full`|Verified on device.|
 |Android, NativeAOT (`PublishAot=true`)|Verified on device.|
 |iOS (trimming and NativeAOT)|Not verified yet.|
-|Windows|Not verified: no native build is included yet.|
+|Windows|Not supported.|
 
 A few APIs depend on reflection and are not supported in trimmed or NativeAOT
 apps:

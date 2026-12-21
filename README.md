@@ -55,7 +55,7 @@ The library targets `net10.0` and requires C# 13 or later.
 | --- | --- |
 |Android|`arm64-v8a`, `x86_64`|
 |iOS|`arm64` device and simulator|
-|Windows|Not yet: no native build. A Windows build of an app that references the package reports warning `PMREALM001`.|
+|Windows|Not supported: no native build. A Windows build of an app that references the package reports warning `PMREALM001`.|
 |Mac Catalyst|Not supported|
 
 See [Platform and Framework Compatibility](https://aminparsa18.github.io/Plugin.Maui.Realm/guides/compatibility.html) for details.
@@ -84,7 +84,7 @@ See [Platform and Framework Compatibility](https://aminparsa18.github.io/Plugin.
 | **File format** | Realm's own format, readable with Realm tools only | SQLite: readable by any SQLite tool on any platform |
 | **Native library, Android arm64** | `librealm-wrappers.so`: 3.9 MB on disk, 1.4 MB compressed in the APK | `libe_sqlite3.so`: 1.8 MB on disk, 0.9 MB compressed in the APK |
 | **Native library, iOS arm64** | `realm-wrappers.framework`: 5.2 MB binary, shipped with the app | None: uses the system SQLite |
-| **Platforms** | Android, iOS. **No Windows or Mac Catalyst yet** | Android, iOS, Windows, Mac Catalyst and others |
+| **Platforms** | Android, iOS. **No Windows or Mac Catalyst** | Android, iOS, Windows, Mac Catalyst and others |
 | **Project state** | First release is 0.1.0, community fork of a library MongoDB deprecated in 2024 | Mature, but the latest stable release is 1.9.172 (March 2024). Newer work ships only as prereleases (1.11.285, July 2026) |
 | **Known vulnerabilities** | None published. Realm Core has no SQLite code, and its native dependencies are vendored (Mbed TLS) | The stable `sqlite-net-pcl` 1.9.172 pulls in `SQLitePCLRaw.bundle_green` 2.1.x, whose SQLite is older than 3.50.2 and affected by [CVE-2025-6965](https://github.com/advisories/GHSA-2m69-gcr7-jv3q) (CVSS 9.8, memory corruption). NuGet reports it as `NU1903` on `SQLitePCLRaw.lib.e_sqlite3.android` and `.ios` 2.1.11 and below, and those packages have no patched release. The 1.11 prereleases use `SourceGear.sqlite3` 3.53.3 instead |
 
@@ -110,7 +110,7 @@ Realm is faster at lookups, counts, queries, loading and aggregates; SQLite is f
 These are iOS numbers only; nothing has been measured on Android yet. Realm objects are live and sqlite-net-pcl returns copies, so some rows are not like-for-like. The write rows that include a commit are noisy (the same single-insert operation measured 3.5 and 4.6 ms in one run). The [full results and method](Tests/Benchmarks/results/2026-12-13-iphone14plus/README.md) list every caveat and show what each performance change bought; the [first run](Tests/Benchmarks/results/2026-12-12-iphone14plus/README.md) is kept for comparison. The find, filter and load-and-read rows include the [read cache](Tests/Benchmarks/results/2026-12-14-iphone14plus-read-cache/README.md) (2026-12-14, A/B against the build before it: reads 3 to 8% faster). Reading properties by number instead of by name ([A/B results](Tests/Benchmarks/results/2026-12-14-iphone14plus-property-numbers/README.md), 2026-12-14) made reads another 3 to 7% faster; it is not yet reflected in the rows above, which come from earlier runs.
 
 **Choose Plugin.Maui.Realm** if you bind lists to MAUI controls and want them to update on their own, your data is a graph of objects, or you want encryption and full-text search without extra packages.
-**Choose sqlite-net** if you need Windows today, need joins, group by or hand-written SQL, want a file other tools can open, or have a large existing SQLite database.
+**Choose sqlite-net** if you need Windows, need joins, group by or hand-written SQL, want a file other tools can open, or have a large existing SQLite database.
 
 ## Getting Started
 
