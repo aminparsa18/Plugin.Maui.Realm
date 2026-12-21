@@ -289,6 +289,13 @@ REALM_EXPORT Results* results_get_filtered_results(const Results& results, uint1
     });
 }
 
+REALM_EXPORT Results* results_append_filter(const Results& results, uint16_t* query_buf, size_t query_len, query_argument* arguments, size_t args_count, NativeException::Marshallable& ex)
+{
+    return handle_errors(ex, [&]() {
+        return get_results_with_filter_step(results, query_buf, query_len, arguments, args_count);
+    });
+}
+
 REALM_EXPORT bool results_get_is_valid(const Results& results, NativeException::Marshallable& ex)
 {
     return handle_errors(ex, [&]() {

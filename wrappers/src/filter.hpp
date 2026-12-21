@@ -33,14 +33,10 @@ inline Results* get_empty_results()
     return new Results(std::move(results));
 }
 
-inline Results* get_filtered_results(const SharedRealm& realm, const ConstTableRef table, 
-                                        Query query, uint16_t* query_buf, size_t query_len,
-                                        query_argument* arguments, size_t args_count, DescriptorOrdering new_order)
+// Parses a query string and its arguments against `table`.
+inline Query parse_query(const SharedRealm& realm, const ConstTableRef table, uint16_t* query_buf, size_t query_len,
+                         query_argument* arguments, size_t args_count)
 {
-    if (!table) {
-        return get_empty_results();
-    }
-
     Utf16StringAccessor query_string(query_buf, query_len);
 
     query_parser::KeyPathMapping mapping;
@@ -78,7 +74,73 @@ inline Results* get_filtered_results(const SharedRealm& realm, const ConstTableR
         }
     }
 
-    Query parsed_query = table->query(query_string, mixed_args, mapping);
+    return table->query(query_string, mixed_args, mapping);
+}
+
+// A filter step that runs after a limit, a distinct or a sort (Where after Take in LINQ). The descriptor is copied to
+// the notifier thread, so it keeps the query as text, with its arguments written into it by Query::get_description(),
+// and parses it again against the table of each execution (once per run, not per object).
+class QueryTextPredicate final : public TableBoundPredicate {
+public:
+    explicit QueryTextPredicate(std::string text)
+        : m_text(std::move(text))
+    {
+    }
+
+    std::function<bool(const Obj&)> bind(const Table& table) const override
+    {
+        auto query = std::make_shared<Query>(table.query(m_text));
+        query->init_for_eval();
+        return [query](const Obj& obj) {
+            return query->eval_object(obj);
+        };
+    }
+
+    void collect_dependencies(const Table& table, std::vector<TableKey>& table_keys) const override
+    {
+        TableVersions versions;
+        table.query(m_text).get_outside_versions(versions);
+        for (auto& version : versions) {
+            table_keys.push_back(version.first);
+        }
+    }
+
+    std::string get_description() const override
+    {
+        return "FILTER(" + m_text + ")";
+    }
+
+private:
+    std::string m_text;
+};
+
+inline Results* get_results_with_filter_step(const Results& results, uint16_t* query_buf, size_t query_len,
+                                             query_argument* arguments, size_t args_count)
+{
+    auto table = results.get_table();
+    if (!table) {
+        return get_empty_results();
+    }
+
+    Query parsed_query = parse_query(results.get_realm(), table, query_buf, query_len, arguments, args_count);
+    if (auto parsed_ordering = parsed_query.get_ordering(); parsed_ordering && !parsed_ordering->is_empty()) {
+        throw InvalidArgument("A filter step cannot contain SORT, DISTINCT or LIMIT.");
+    }
+
+    DescriptorOrdering ordering = results.get_descriptor_ordering();
+    ordering.append_filter(FilterDescriptor(std::make_shared<QueryTextPredicate>(parsed_query.get_description())));
+    return new Results(results.get_realm(), results.get_query(), std::move(ordering));
+}
+
+inline Results* get_filtered_results(const SharedRealm& realm, const ConstTableRef table,
+                                        Query query, uint16_t* query_buf, size_t query_len,
+                                        query_argument* arguments, size_t args_count, DescriptorOrdering new_order)
+{
+    if (!table) {
+        return get_empty_results();
+    }
+
+    Query parsed_query = parse_query(realm, table, query_buf, query_len, arguments, args_count);
     if (auto parsed_ordering = parsed_query.get_ordering()) {
         new_order.append(*parsed_ordering);
     }
