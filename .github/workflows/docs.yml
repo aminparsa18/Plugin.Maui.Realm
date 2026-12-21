@@ -34,7 +34,7 @@ jobs:
 
       - uses: actions/setup-dotnet@5d1464d5da459f3d7085106d52e499f4dc5d0f59
         with:
-          dotnet-version: 11.0.x
+          dotnet-version: 10.0.x
 
       - name: Restore docfx
         run: dotnet tool restore

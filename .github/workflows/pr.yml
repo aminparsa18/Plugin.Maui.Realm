@@ -45,7 +45,7 @@ jobs:
       run: echo "::add-matcher::.github/problem-matchers/csc.json"
     - uses: actions/setup-dotnet@5d1464d5da459f3d7085106d52e499f4dc5d0f59
       with:
-        dotnet-version: 11.0.x
+        dotnet-version: 10.0.x
     - name: Set version suffix
       id: set-version-suffix
       shell: pwsh
@@ -110,7 +110,7 @@ jobs:
       run: echo "::add-matcher::.github/problem-matchers/csc.json"
     - uses: actions/setup-dotnet@5d1464d5da459f3d7085106d52e499f4dc5d0f59
       with:
-        dotnet-version: 11.0.x
+        dotnet-version: 10.0.x
     - name: Publish Tests/SourceGenerators/Realm.SourceGenerator.Tests
       run: dotnet publish Tests/SourceGenerators/Realm.SourceGenerator.Tests -c Release
     - name: Run the tests
@@ -152,17 +152,17 @@ jobs:
         path: ${{ github.workspace }}/Realm/packages/
     - uses: actions/setup-dotnet@5d1464d5da459f3d7085106d52e499f4dc5d0f59
       with:
-        dotnet-version: 11.0.x
+        dotnet-version: 10.0.x
     - name: Setup Maui workload
       run: dotnet workload install maui
     - name: Build Tests/Tests.Maui
-      run: dotnet build Tests/Tests.Maui -c Release -f net11.0-android -p:RestoreConfigFile=Tests/Test.NuGet.Config -p:UseRealmNupkgsWithVersion=${{ needs.build-packages.outputs.package_version }}
+      run: dotnet build Tests/Tests.Maui -c Release -f net10.0-android -p:RestoreConfigFile=Tests/Test.NuGet.Config -p:UseRealmNupkgsWithVersion=${{ needs.build-packages.outputs.package_version }}
   build-ios-maui:
     name: Build Maui.iOS
     if: always() && !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
     needs:
     - build-packages
-    runs-on: xcode-27
+    runs-on: macos-26
     timeout-minutes: 60
     steps:
     - name: Checkout Code
@@ -177,17 +177,17 @@ jobs:
       with:
         name: Plugin.Maui.Realm.${{ needs.build-packages.outputs.package_version }}
         path: ${{ github.workspace }}/Realm/packages/
-    # The xcode-27 runner is Apple Silicon. The older pinned setup-dotnet installed the x64 SDK there, which cannot
+    # The macos-26 runner is Apple Silicon. The older pinned setup-dotnet installed the x64 SDK there, which cannot
     # load (incompatible architecture), so use a version with the architecture input and ask for arm64.
     - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
       with:
-        dotnet-version: 11.0.x
+        dotnet-version: 10.0.x
         architecture: arm64
     - name: Setup Maui workload
       run: dotnet workload install maui
     - name: Setup Xcode
       uses: maxim-lobanov/setup-xcode@60606e260d2fc5762a71e64e74b2174e8ea3c8bd
       with:
-        xcode-version: '27.2'
+        xcode-version: '26.6'
     - name: Build Tests/Tests.Maui
-      run: dotnet build Tests/Tests.Maui -c Release -p:Net11Ios=true -f net11.0-ios -r iossimulator-arm64 -p:RestoreConfigFile=Tests/Test.NuGet.Config -p:UseRealmNupkgsWithVersion=${{ needs.build-packages.outputs.package_version }}
+      run: dotnet build Tests/Tests.Maui -c Release -f net10.0-ios -r iossimulator-arm64 -p:RestoreConfigFile=Tests/Test.NuGet.Config -p:UseRealmNupkgsWithVersion=${{ needs.build-packages.outputs.package_version }}

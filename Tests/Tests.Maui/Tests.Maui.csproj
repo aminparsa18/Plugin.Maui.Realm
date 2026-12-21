@@ -1,13 +1,7 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <!-- TEMPORARY: iOS on net10.0 because this machine cannot run Xcode 27 (required by net11.0-ios). -->
-    <TargetFrameworks>net11.0-android;net10.0-ios</TargetFrameworks>
-    <!-- Build with the .NET 10 SDK: dotnet build -p:Net10Ios=true -f net10.0-ios -r ios-arm64 -c Release -->
-    <TargetFrameworks Condition="'$(Net10Ios)' == 'true'">net10.0-ios</TargetFrameworks>
-    <!-- CI (Xcode 27): dotnet build -p:Net11Ios=true -f net11.0-ios -->
-    <TargetFrameworks Condition="'$(Net11Ios)' == 'true'">net11.0-android;net11.0-ios</TargetFrameworks>
-    <TargetFrameworks Condition="$([MSBuild]::IsOSPlatform('windows')) and '$(MSBuildRuntimeType)' == 'Full' and '$(Net10Ios)' != 'true'">$(TargetFrameworks);net11.0-windows10.0.19041</TargetFrameworks>
+    <TargetFrameworks>net10.0-android;net10.0-ios</TargetFrameworks>
     <OutputType>Exe</OutputType>
     <RootNamespace>Tests.Maui</RootNamespace>
     <SingleProject>true</SingleProject>
@@ -30,18 +24,13 @@
     <UseInterpreter>True</UseInterpreter>
 
     <SupportedOSPlatformVersion Condition="$(TargetFramework.Contains('-ios'))">15.0</SupportedOSPlatformVersion>
-    <SupportedOSPlatformVersion Condition="$(TargetFramework.Contains('-maccatalyst'))">13.2</SupportedOSPlatformVersion>
     <SupportedOSPlatformVersion Condition="$(TargetFramework.Contains('-android'))">24.0</SupportedOSPlatformVersion>
-    <SupportedOSPlatformVersion Condition="$(TargetFramework.Contains('-windows'))">10.0.17763.0</SupportedOSPlatformVersion>
-    <TargetPlatformMinVersion Condition="$(TargetFramework.Contains('-windows'))">10.0.17763.0</TargetPlatformMinVersion>
     <MtouchUseLlvm>False</MtouchUseLlvm>
   </PropertyGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\Realm.Tests\Realm.Tests.csproj" />
     <PackageReference Include="Microsoft.Maui.Controls" />
-    <!-- TEMPORARY: net10.0-ios needs MAUI 10. -->
-    <PackageReference Update="Microsoft.Maui.Controls" VersionOverride="10.0.110" Condition="$(TargetFramework.StartsWith('net10.0'))" />
   </ItemGroup>
 
   <ItemGroup Condition="'$(UseRealmNupkgsWithVersion)' != ''">
@@ -69,10 +58,5 @@
 
   <!-- Native wrappers built from this repo (used when not consuming Realm via nupkg). -->
   <Import Project="..\..\Realm.Native.InSolution.props" />
-
-  <PropertyGroup Condition="$(TargetFramework.Contains('-windows'))">
-    <OutputType>WinExe</OutputType>
-    <RuntimeIdentifier>win10-x64</RuntimeIdentifier>
-  </PropertyGroup>
 
 </Project>

@@ -165,7 +165,7 @@ Steps:
   device through the `Tests/Tests.Maui` app. On Android:
 
   ```bash
-  dotnet build Tests/Tests.Maui/Tests.Maui.csproj -f net11.0-android -c Release -t:Install
+  dotnet build Tests/Tests.Maui/Tests.Maui.csproj -f net10.0-android -c Release -t:Install
   adb shell am instrument -w io.realm.mauitests/.TestRunner
   ```
 
