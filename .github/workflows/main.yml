@@ -179,4 +179,4 @@ jobs:
       with:
         xcode-version: '26.6'
     - name: Build Tests/Tests.Maui
-      run: dotnet build Tests/Tests.Maui -c Release -f net10.0-ios -r iossimulator-arm64 -p:RestoreConfigFile=Tests/Test.NuGet.Config -p:UseRealmNupkgsWithVersion=${{ needs.build-packages.outputs.package_version }}
+      run: dotnet build Tests/Tests.Maui -c Release -f net10.0-ios -r iossimulator-arm64 -p:EnableCodeSigning=false -p:RestoreConfigFile=Tests/Test.NuGet.Config -p:UseRealmNupkgsWithVersion=${{ needs.build-packages.outputs.package_version }}
