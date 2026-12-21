@@ -114,6 +114,27 @@ private:
     std::string m_text;
 };
 
+// Whether the description of a parsed query, taken after its ordering was moved out with get_ordering() (so it is the
+// condition only), is a real condition. TRUEPREDICATE ("TRUEPREDICATE SORT(Age ASC)") describes as exactly that;
+// ANDing it into a query would add a per-row condition and lose core's paths for queries without conditions.
+inline bool has_condition(const std::string& condition_description)
+{
+    return condition_description != "TRUEPREDICATE";
+}
+
+// Whether the steps include a LIMIT, SKIP or DISTINCT, which pick rows by position or by value: a condition ANDed into
+// the query would run before them, so it must be a filter step after them instead.
+inline bool selects_rows(const DescriptorOrdering& ordering)
+{
+    return ordering.will_apply_limit() || ordering.will_apply_skip() || ordering.will_apply_distinct();
+}
+
+// Appends a condition, described as above, to `ordering` as a filter step.
+inline void append_filter_step(DescriptorOrdering& ordering, const std::string& condition_description)
+{
+    ordering.append_filter(FilterDescriptor(std::make_shared<QueryTextPredicate>(condition_description)));
+}
+
 inline Results* get_results_with_filter_step(const Results& results, uint16_t* query_buf, size_t query_len,
                                              query_argument* arguments, size_t args_count)
 {
@@ -128,10 +149,14 @@ inline Results* get_results_with_filter_step(const Results& results, uint16_t* q
     }
 
     DescriptorOrdering ordering = results.get_descriptor_ordering();
-    ordering.append_filter(FilterDescriptor(std::make_shared<QueryTextPredicate>(parsed_query.get_description())));
+    append_filter_step(ordering, parsed_query.get_description());
     return new Results(results.get_realm(), results.get_query(), std::move(ordering));
 }
 
+// A query string applied to a collection whose query is `query` and whose steps are `new_order` (CollectionExtensions
+// .Filter). Its condition is ANDed into the query, which lets core use indexes, unless the steps already contain a
+// LIMIT, SKIP or DISTINCT: those pick rows by position or by value, so the condition must run after them, as a filter
+// step (Filter after Take, Skip or DistinctBy). The SORT, DISTINCT and LIMIT of the string go after the condition.
 inline Results* get_filtered_results(const SharedRealm& realm, const ConstTableRef table,
                                         Query query, uint16_t* query_buf, size_t query_len,
                                         query_argument* arguments, size_t args_count, DescriptorOrdering new_order)
@@ -141,10 +166,21 @@ inline Results* get_filtered_results(const SharedRealm& realm, const ConstTableR
     }
 
     Query parsed_query = parse_query(realm, table, query_buf, query_len, arguments, args_count);
-    if (auto parsed_ordering = parsed_query.get_ordering()) {
+    auto parsed_ordering = parsed_query.get_ordering();
+    const std::string condition = parsed_query.get_description();
+    if (has_condition(condition)) {
+        if (selects_rows(new_order)) {
+            append_filter_step(new_order, condition);
+        }
+        else {
+            query.and_query(std::move(parsed_query));
+        }
+    }
+
+    if (parsed_ordering) {
         new_order.append(*parsed_ordering);
     }
 
-    return new Results(realm, query.and_query(std::move(parsed_query)), std::move(new_order));
+    return new Results(realm, std::move(query), std::move(new_order));
 }
 } // namespace realm::binding

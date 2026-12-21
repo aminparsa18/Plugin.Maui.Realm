@@ -31,6 +31,10 @@ All notable changes to Plugin.Maui.Realm are documented in this file. The format
   or for any change of the object when the selector uses the object itself.
 
 ### Fixed
+- `Filter("...")` after `Take`, `Skip` or `DistinctBy` (`OrderBy(d => d.Age).Take(3).Filter("Age > 1")`) filtered
+  before those steps instead of the rows they leave. The condition is now a filter step after them, and the string's
+  own `SORT`, `DISTINCT` and `LIMIT` come after it. Without such steps it is still part of the query, where indexes
+  apply. A query string with no condition (`"TRUEPREDICATE SORT(Name ASC)"`) no longer adds a per-row condition.
 - LINQ `DistinctBy` over a path through links (`DistinctBy(o => o.Owner.Name)`) dropped every row with a null link on
   the path; LINQ keeps one of them under a `null` key. Core's DISTINCT has a mode that keeps them, used by LINQ through a
   new wrapper export, `results_append_distinct`. A `DISTINCT(...)` in a query string still removes them, as Realm
