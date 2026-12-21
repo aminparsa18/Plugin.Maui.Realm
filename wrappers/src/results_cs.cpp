@@ -296,6 +296,45 @@ REALM_EXPORT Results* results_append_filter(const Results& results, uint16_t* qu
     });
 }
 
+// These results with the SORT, DISTINCT and LIMIT steps of a query string ("TRUEPREDICATE LIMIT(5)") appended, and
+// nothing ANDed into the query: results_get_filtered_results would add the parsed TRUEPREDICATE as a condition, which
+// makes core evaluate it on every row and loses the no-condition paths (all keys of the table, count from the size).
+REALM_EXPORT Results* results_append_ordering(const Results& results, uint16_t* query_buf, size_t query_len, NativeException::Marshallable& ex)
+{
+    return handle_errors(ex, [&]() {
+        auto table = results.get_table();
+        if (!table) {
+            return get_empty_results();
+        }
+
+        Utf16StringAccessor query_string(query_buf, query_len);
+        query_parser::KeyPathMapping mapping;
+        realm::populate_keypath_mapping(mapping, *results.get_realm());
+
+        Query parsed_query = table->query(query_string, std::vector<Mixed>{}, mapping);
+        DescriptorOrdering ordering = results.get_descriptor_ordering();
+        if (auto parsed_ordering = parsed_query.get_ordering()) {
+            ordering.append(*parsed_ordering);
+        }
+
+        return new Results(results.get_realm(), results.get_query(), std::move(ordering));
+    });
+}
+
+// These results in the opposite order: a step after their sort, distinct, limit and filter steps (LINQ Reverse).
+REALM_EXPORT Results* results_append_reverse(const Results& results, NativeException::Marshallable& ex)
+{
+    return handle_errors(ex, [&]() {
+        if (!results.get_table()) {
+            return get_empty_results();
+        }
+
+        DescriptorOrdering ordering = results.get_descriptor_ordering();
+        ordering.append_reverse();
+        return new Results(results.get_realm(), results.get_query(), std::move(ordering));
+    });
+}
+
 REALM_EXPORT bool results_get_is_valid(const Results& results, NativeException::Marshallable& ex)
 {
     return handle_errors(ex, [&]() {
