@@ -1,0 +1,1 @@
+{"engine":"async-writes","rows_ok":true,"write_ms":[3.107,1.521,5.280,3.445,200],"write_async_awaited_ms":[2.003,1.728,2.415,2.068,200],"burst200_ms_per_write":[3.416,3.345,3.543,3.436,5],"burst200_first_done_ms":[4.829,3.521,5.513,4.699,5],"burst20_ms_per_write":[3.554,3.374,3.760,3.571,29],"burst20_first_done_ms":[4.134,3.017,4.450,3.978,29]}

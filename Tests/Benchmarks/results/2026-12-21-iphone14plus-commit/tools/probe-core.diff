@@ -1,0 +1,253 @@
+diff --git a/src/realm/db.cpp b/src/realm/db.cpp
+index fc7e744bf..8f7f4156d 100644
+--- a/src/realm/db.cpp
++++ b/src/realm/db.cpp
+@@ -27,6 +27,18 @@
+ #include <sstream>
+ #include <type_traits>
+ #include <random>
++
++// XPROBE (temporary, not to be committed): per-commit phase timers, read and reset by the wrapper.
++namespace realm {
++class WriteWindowMgr;
++uint64_t x_commit_probe[24];
++int x_commit_mode = 0;                     // 1: skip msync before the barriers (unencrypted)
++thread_local WriteWindowMgr* x_data_windows = nullptr;
++static inline uint64_t x_now()
++{
++    return uint64_t(std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count());
++}
++}
+ #include <deque>
+ #include <thread>
+ #include <chrono>
+@@ -2450,6 +2462,7 @@ Replication::version_type DB::do_commit(Transaction& transaction, bool commit_to
+         current_version = m_version_manager->get_newest_version();
+     }
+     version_type new_version = current_version + 1;
++    uint64_t x_t0 = x_now(); // XPROBE
+ 
+     if (!transaction.m_tables_to_clear.empty()) {
+         for (auto table_key : transaction.m_tables_to_clear) {
+@@ -2462,9 +2475,13 @@ Replication::version_type DB::do_commit(Transaction& transaction, bool commit_to
+         // fails. The application then has the option of terminating the
+         // transaction with a call to Transaction::Rollback(), which in turn
+         // must call Replication::abort_transact().
++        uint64_t x_r = x_now();                                     // XPROBE
+         new_version = repl->prepare_commit(current_version);        // Throws
++        x_commit_probe[0] += x_now() - x_r;                         // XPROBE: history prepare_commit
+         low_level_commit(new_version, transaction, commit_to_disk); // Throws
++        x_r = x_now();                                              // XPROBE
+         repl->finalize_commit();
++        x_commit_probe[9] += x_now() - x_r;                         // XPROBE: finalize_commit
+     }
+     else {
+         low_level_commit(new_version, transaction); // Throws
+@@ -2477,6 +2494,8 @@ Replication::version_type DB::do_commit(Transaction& transaction, bool commit_to
+         }
+     }
+ 
++    x_commit_probe[10] += x_now() - x_t0; // XPROBE: do_commit total
++    x_commit_probe[15] += 1;              // XPROBE: commits
+     return new_version;
+ }
+ 
+@@ -2497,6 +2516,7 @@ DB::version_type DB::get_version_of_latest_snapshot()
+ void DB::low_level_commit(uint_fast64_t new_version, Transaction& transaction, bool commit_to_disk)
+ {
+     SharedInfo* info = m_info;
++    uint64_t x_t = x_now(); // XPROBE
+ 
+     // Version of oldest snapshot currently (or recently) bound in a transaction
+     // of the current session.
+@@ -2538,12 +2558,16 @@ void DB::low_level_commit(uint_fast64_t new_version, Transaction& transaction, b
+     }
+ 
+     ref_type new_top_ref;
++    x_commit_probe[1] += x_now() - x_t; // XPROBE: prepare (versions, GroupWriter, evacuation)
++    x_t = x_now();
+     // Recursively write all changed arrays to end of file
+     {
+         // protect against race with any other DB trying to attach to the file
+         std::lock_guard<InterprocessMutex> lock(m_controlmutex); // Throws
+         new_top_ref = out.write_group();                         // Throws
+     }
++    x_commit_probe[2] += x_now() - x_t; // XPROBE: write_group
++    x_t = x_now();
+     {
+         // protect access to shared variables and m_reader_mapping from here
+         CheckedLockGuard lock_guard(m_mutex);
+@@ -2551,13 +2575,20 @@ void DB::low_level_commit(uint_fast64_t new_version, Transaction& transaction, b
+         m_locked_space = out.get_locked_space_size();
+         m_used_space = out.get_logical_size() - m_free_space;
+         m_evac_stage.store(EvacStage(out.get_evacuation_stage()));
++        x_commit_probe[11] += x_now() - x_t; // XPROBE: space bookkeeping + m_mutex
++        x_t = x_now();
+         out.sync_according_to_durability();
++        x_commit_probe[3] += x_now() - x_t; // XPROBE: msync of the data windows
++        x_t = x_now();
+         if (Durability(info->durability) == Durability::Full || Durability(info->durability) == Durability::Unsafe) {
+             if (commit_to_disk) {
+                 GroupCommitter cm(transaction, Durability(info->durability), m_marker_observer.get());
+                 cm.commit(new_top_ref);
+             }
+         }
++        x_data_windows = nullptr; // XPROBE: always, the windows die with `out`
++        x_commit_probe[12] += x_now() - x_t; // XPROBE: GroupCommitter::commit total
++        x_t = x_now();
+         size_t new_file_size = out.get_logical_size();
+         // We must reset the allocators free space tracking before communicating the new
+         // version through the ring buffer. If not, a reader may start updating the allocators
+@@ -2588,6 +2619,7 @@ void DB::low_level_commit(uint_fast64_t new_version, Transaction& transaction, b
+ 
+         m_new_commit_available.notify_all();
+     }
++    x_commit_probe[8] += x_now() - x_t; // XPROBE: add_version + notify
+     auto t2 = std::chrono::steady_clock::now();
+     if (m_logger) {
+         std::string to_disk_str = commit_to_disk ? util::format(" ref %1", new_top_ref) : " (no commit to disk)";
+diff --git a/src/realm/group_writer.cpp b/src/realm/group_writer.cpp
+index 2e6651101..54adc1645 100644
+--- a/src/realm/group_writer.cpp
++++ b/src/realm/group_writer.cpp
+@@ -29,6 +29,20 @@
+ #include <realm/impl/destroy_guard.hpp>
+ #include <realm/impl/simulated_failure.hpp>
+ #include <realm/util/safe_int_ops.hpp>
++#include <chrono>
++#include <sys/mman.h>
++#include <unistd.h>
++
++// XPROBE (temporary): defined in db.cpp
++namespace realm {
++extern uint64_t x_commit_probe[24];
++extern int x_commit_mode;
++extern thread_local WriteWindowMgr* x_data_windows;
++static inline uint64_t x_gw_now()
++{
++    return uint64_t(std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count());
++}
++}
+ 
+ using namespace realm;
+ using namespace realm::util;
+@@ -88,6 +102,7 @@ public:
+     // return false if the mapping cannot be extended to hold the
+     // requested size - extends if possible and then returns true
+     bool extends_to_match(util::File& f, ref_type start_ref, size_t size);
++    size_t x_count_dirty(); // XPROBE
+ 
+ private:
+     util::File::Map<char> m_map;
+@@ -184,9 +199,45 @@ void WriteWindowMgr::MapWindow::flush()
+ void WriteWindowMgr::MapWindow::sync()
+ {
+     flush();
++    // XPROBE: mode 1 leaves writing the mapped pages to the barrier that follows (unencrypted files only)
++#if REALM_ENABLE_ENCRYPTION
++    if (x_commit_mode == 1 && !m_map.get_encrypted_mapping())
++        return;
++#else
++    if (x_commit_mode == 1)
++        return;
++#endif
+     m_map.sync();
+ }
+ 
++size_t WriteWindowMgr::MapWindow::x_count_dirty() // XPROBE
++{
++#if REALM_PLATFORM_APPLE
++    size_t page = size_t(getpagesize());
++    size_t size = m_map.get_size();
++    size_t pages = (size + page - 1) / page;
++    std::vector<char> vec(pages);
++    if (::mincore(m_map.get_addr(), size, vec.data()) != 0)
++        return size_t(1) << 40; // marks a failed call
++    size_t dirty = 0;
++    for (char c : vec) {
++        if (c & (MINCORE_MODIFIED | MINCORE_MODIFIED_OTHER))
++            ++dirty;
++    }
++    return dirty;
++#else
++    return 0;
++#endif
++}
++
++size_t WriteWindowMgr::x_count_dirty() // XPROBE
++{
++    size_t dirty = 0;
++    for (const auto& window : m_map_windows)
++        dirty += window->x_count_dirty();
++    return dirty;
++}
++
+ char* WriteWindowMgr::MapWindow::translate(ref_type ref)
+ {
+     return m_map.get_addr() + (ref - m_base_ref);
+@@ -307,6 +358,7 @@ GroupWriter::GroupWriter(Transaction& group, Durability dura, WriteMarker* write
+ 
+ void GroupWriter::sync_according_to_durability()
+ {
++    x_data_windows = &m_window_mgr; // XPROBE
+     switch (m_durability) {
+         case Durability::Full:
+         case Durability::Unsafe:
+@@ -338,6 +390,7 @@ void WriteWindowMgr::sync_all_mappings()
+         return;
+     for (const auto& window : m_map_windows) {
+         window->sync();
++        x_commit_probe[13] += 1; // XPROBE: msync calls in sync_all_mappings
+     }
+ }
+ 
+@@ -1373,6 +1426,7 @@ void GroupWriter::write_array_at(T* translator, ref_type ref, const char* data,
+ 
+ void GroupCommitter::commit(ref_type new_top_ref)
+ {
++    x_commit_probe[20] += 1; // XPROBE: header commits (flush rounds)
+     using _impl::SimulatedFailure;
+     SimulatedFailure::trigger(SimulatedFailure::group_writer__commit); // Throws
+ 
+@@ -1407,8 +1461,14 @@ void GroupCommitter::commit(ref_type new_top_ref)
+     window->encryption_write_barrier(&file_header, sizeof file_header);
+     m_window_mgr.flush_all_mappings();
+     if (!disable_sync) {
++        uint64_t x_t = x_gw_now();         // XPROBE
+         m_window_mgr.sync_all_mappings();
++        x_commit_probe[4] += x_gw_now() - x_t; // XPROBE: header msync before the barrier
++        x_commit_probe[16] += (x_data_windows ? x_data_windows->x_count_dirty() : 0) + m_window_mgr.x_count_dirty(); // XPROBE: dirty before barrier 1
++        x_t = x_gw_now();
+         m_alloc.get_file().barrier();
++        x_commit_probe[5] += x_gw_now() - x_t; // XPROBE: barrier 1
++        x_commit_probe[17] += (x_data_windows ? x_data_windows->x_count_dirty() : 0) + m_window_mgr.x_count_dirty(); // XPROBE: dirty after barrier 1
+     }
+ 
+     // Flip the slot selector bit.
+@@ -1420,8 +1480,14 @@ void GroupCommitter::commit(ref_type new_top_ref)
+     window->encryption_write_barrier(&file_header.m_flags, sizeof(file_header.m_flags));
+     window->flush();
+     if (!disable_sync) {
++        uint64_t x_t = x_gw_now();         // XPROBE
+         window->sync();
++        x_commit_probe[6] += x_gw_now() - x_t; // XPROBE: header msync after the flip
++        x_commit_probe[18] += m_window_mgr.x_count_dirty(); // XPROBE: header dirty before barrier 2
++        x_t = x_gw_now();
+         m_alloc.get_file().barrier();
++        x_commit_probe[7] += x_gw_now() - x_t; // XPROBE: barrier 2
++        x_commit_probe[19] += m_window_mgr.x_count_dirty(); // XPROBE: header dirty after barrier 2
+     }
+ }
+ 
+diff --git a/src/realm/group_writer.hpp b/src/realm/group_writer.hpp
+index c0c59145f..2bd5ea6ae 100644
+--- a/src/realm/group_writer.hpp
++++ b/src/realm/group_writer.hpp
+@@ -74,6 +74,7 @@ public:
+     // potentially adding it to the cache, potentially closing
+     // the least recently used and sync'ing it to disk
+     MapWindow* get_window(ref_type start_ref, size_t size);
++    size_t x_count_dirty(); // XPROBE: pages still dirty in the mappings (mincore)
+ 
+ protected:
+     SlabAlloc& m_alloc;

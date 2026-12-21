@@ -1,0 +1,69 @@
+diff --git a/Tests/Benchmarks/Benchmarks.Maui/ViewModel/MainPageViewModel.cs b/Tests/Benchmarks/Benchmarks.Maui/ViewModel/MainPageViewModel.cs
+index 9d5a661a..9ad6b052 100644
+--- a/Tests/Benchmarks/Benchmarks.Maui/ViewModel/MainPageViewModel.cs
++++ b/Tests/Benchmarks/Benchmarks.Maui/ViewModel/MainPageViewModel.cs
+@@ -97,7 +97,13 @@ public override async void OnAppearing()
+         {
+             var coldStartMode = GetValue("--cold-start");
+             var gcProbeScenario = GetValue("--gc-probe");
+-            if (coldStartMode is not null)
++            if (coldStartMode == "commit-split") // XPROBE (temporary)
++            {
++                var directory = Path.Combine(MauiProgram.ResultsRoot, "commit-probe");
++                var json = await PerformanceTests.Comparison.CommitProbe.RunAsync(directory);
++                Console.WriteLine($"COLDSTART {json}");
++            }
++            else if (coldStartMode is not null)
+             {
+                 RunColdStart(coldStartMode);
+             }
+diff --git a/wrappers/src/shared_realm_cs.cpp b/wrappers/src/shared_realm_cs.cpp
+index 4a12ac7c..a1c6e4a3 100644
+--- a/wrappers/src/shared_realm_cs.cpp
++++ b/wrappers/src/shared_realm_cs.cpp
+@@ -186,6 +186,9 @@ extern void apply_guid_representation_fix(SharedRealm&, bool& found_non_v4_uuid,
+ extern bool requires_guid_representation_fix(SharedRealm&);
+ }
+ 
++namespace realm { extern uint64_t x_commit_probe[24]; extern int x_commit_mode; } // XPROBE
++static int x_allow_grouping = 0; // XPROBE
++
+ extern "C" {
+ 
+ typedef uint32_t realm_table_key;
+@@ -384,7 +387,7 @@ REALM_EXPORT uint32_t shared_realm_commit_transaction_async(SharedRealm& realm,
+                 nativeEx = convert_exception(err).for_marshalling();
+             }
+             s_handle_task_completion(tcs_ptr, /* invoke_async */ true, nativeEx);
+-        }, /* allow_grouping */ false);
++        }, /* allow_grouping */ x_allow_grouping != 0); // XPROBE: was false
+     });
+ }
+ 
+@@ -847,4 +850,26 @@ REALM_EXPORT size_t shared_realm_get_operating_system(uint16_t* buffer, size_t b
+     return stringdata_to_csharpstringbuffer(platform, buffer, buffer_length);
+ }
+ 
++
++// XPROBE (temporary, not to be committed): copies the per-commit phase timers into out and resets them.
++REALM_EXPORT void x_commit_probe_take(uint64_t* out)
++{
++    for (int i = 0; i < 24; ++i) {
++        out[i] = realm::x_commit_probe[i];
++        realm::x_commit_probe[i] = 0;
++    }
++}
++
++// XPROBE (temporary): 0 = msync before each barrier (as shipped), 1 = no msync before the barriers.
++REALM_EXPORT void x_commit_probe_set_mode(int mode)
++{
++    realm::x_commit_mode = mode;
++}
++
++// XPROBE (temporary): 1 = CommitAsync passes allow_grouping to core.
++REALM_EXPORT void x_commit_probe_set_grouping(int grouping)
++{
++    x_allow_grouping = grouping;
++}
++
+ }

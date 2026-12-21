@@ -1,0 +1,286 @@
+// XPROBE (temporary, not to be committed): what a Realm commit costs, split with native timers in core, and the
+// alternatives that need no core change (encryption's pwrite path, batching, WriteAsync, grouped async commits), against SQLite.
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Threading.Tasks;
+using Realms;
+using SQLite;
+
+namespace PerformanceTests.Comparison
+{
+    public static class CommitProbe
+    {
+        private const int Rows = 10_000;
+
+        private static readonly string[] NativeNames =
+        {
+            "n_history_prepare", "n_prepare", "n_write_group", "n_msync_data", "n_msync_header1", "n_barrier1",
+            "n_msync_header2", "n_barrier2", "n_add_version", "n_finalize", "n_do_commit", "n_bookkeeping",
+            "n_group_committer", "n_msync_calls", "n_unused14", "n_commits",
+            "n_dirty_before_barrier1", "n_dirty_after_barrier1", "n_header_dirty_before_barrier2", "n_header_dirty_after_barrier2",
+            "n_flush_rounds", "n_unused21", "n_unused22", "n_unused23",
+        };
+
+        [DllImport("realm-wrappers", EntryPoint = "x_commit_probe_take")]
+        private static extern void Take([Out] ulong[] values);
+
+        [DllImport("realm-wrappers", EntryPoint = "x_commit_probe_set_mode")]
+        private static extern void SetMode(int mode);
+
+        [DllImport("realm-wrappers", EntryPoint = "x_commit_probe_set_grouping")]
+        private static extern void SetGrouping(int grouping);
+
+        private static bool _resolverSet;
+
+        private static readonly Dictionary<string, List<double>> Samples = new();
+
+        private static void Add(string name, double value)
+        {
+            if (!Samples.TryGetValue(name, out var list))
+            {
+                Samples[name] = list = new List<double>();
+            }
+
+            list.Add(value);
+        }
+
+        private static readonly ulong[] Native = new ulong[24];
+
+        private static void AddNative(string prefix)
+        {
+            Take(Native);
+            for (var n = 0; n < 24; n++)
+            {
+                if (!NativeNames[n].Contains("unused"))
+                {
+                    Add(prefix + NativeNames[n], n is 13 or 15 or >= 16 ? Native[n] : Native[n] / 1e6);
+                }
+            }
+        }
+
+        public static async Task<string> RunAsync(string directory)
+        {
+            if (!_resolverSet && OperatingSystem.IsIOS())
+            {
+                _resolverSet = true;
+                NativeLibrary.SetDllImportResolver(typeof(CommitProbe).Assembly, (name, assembly, searchPath) =>
+                {
+                    if (name == "realm-wrappers")
+                    {
+                        var path = Path.Combine(AppContext.BaseDirectory, "Frameworks", "realm-wrappers.framework", "realm-wrappers");
+                        if (NativeLibrary.TryLoad(path, out var handle))
+                        {
+                            return handle;
+                        }
+                    }
+
+                    return IntPtr.Zero;
+                });
+            }
+
+            Samples.Clear();
+            SetMode(0);
+            SetGrouping(0);
+            Directory.CreateDirectory(directory);
+            var paths = new[] { "plain.realm", "enc.realm", "full.db", "plainfsync.db", "normal.db" }.Select(p => Path.Combine(directory, p)).ToArray();
+            foreach (var path in paths)
+            {
+                BenchmarkEnvironment.DeleteSqlite(path);
+                BenchmarkEnvironment.DeleteFile(path + ".lock");
+            }
+
+            var data = DataSet.Generate(Rows);
+            using var realm = Realm.GetInstance(Operations.RealmConfig(paths[0]));
+            var categories = Operations.EnsureRealmCategories(realm);
+            Operations.InsertRealm(realm, data, categories);
+            using var enc = Realm.GetInstance(Operations.RealmConfig(paths[1], encrypted: true));
+            var encCategories = Operations.EnsureRealmCategories(enc);
+            Operations.InsertRealm(enc, data, encCategories);
+            SQLiteConnection Sqlite(string path, SqliteProfile profile)
+            {
+                var c = SqliteSupport.OpenSqliteNet(path, profile);
+                Operations.EnsureSqliteNetCategories(c);
+                Operations.InsertSqliteNet(c, data);
+                return c;
+            }
+
+            using var full = Sqlite(paths[2], SqliteProfile.WalFull);
+            using var plainFsync = Sqlite(paths[3], SqliteProfile.WalFullPlainFsync);
+            using var normal = Sqlite(paths[4], SqliteProfile.WalNormal);
+            Take(Native);
+
+            var counter = 0;
+            ItemData Next()
+            {
+                var index = counter++;
+                return data[index % data.Length] with { Id = 1_000_000 + index };
+            }
+
+            var clock = new Stopwatch();
+
+            // 1. One row per synchronous Write, interleaved: Realm plain, Realm encrypted, SQLite in three settings.
+            for (var i = 0; i < 330; i++)
+            {
+                var measure = i >= 30;
+                clock.Restart();
+                realm.Write(() => realm.Add(Operations.NewRealmItem(Next(), categories)));
+                var t = clock.Elapsed.TotalMilliseconds;
+                if (measure)
+                {
+                    Add("s1_realm_insert", t);
+                    AddNative("s1_realm_");
+                }
+                else
+                {
+                    Take(Native);
+                }
+
+                clock.Restart();
+                enc.Write(() => enc.Add(Operations.NewRealmItem(Next(), encCategories)));
+                t = clock.Elapsed.TotalMilliseconds;
+                if (measure)
+                {
+                    Add("s1_enc_insert", t);
+                    AddNative("s1_enc_");
+                }
+                else
+                {
+                    Take(Native);
+                }
+
+                clock.Restart();
+                full.Insert(Operations.NewSqliteItem(Next()));
+                t = clock.Elapsed.TotalMilliseconds;
+                if (measure)
+                {
+                    Add("s1_sqlite_full_insert", t);
+                }
+
+                clock.Restart();
+                plainFsync.Insert(Operations.NewSqliteItem(Next()));
+                t = clock.Elapsed.TotalMilliseconds;
+                if (measure)
+                {
+                    Add("s1_sqlite_plainfsync_insert", t);
+                }
+
+                clock.Restart();
+                normal.Insert(Operations.NewSqliteItem(Next()));
+                t = clock.Elapsed.TotalMilliseconds;
+                if (measure)
+                {
+                    Add("s1_sqlite_normal_insert", t);
+                }
+            }
+
+            // 2. Batching: N rows per Write, cost per commit and per row.
+            foreach (var batch in new[] { 10, 100 })
+            {
+                for (var i = 0; i < 60; i++)
+                {
+                    var items = Enumerable.Range(0, batch).Select(_ => Operations.NewRealmItem(Next(), categories)).ToArray();
+                    clock.Restart();
+                    realm.Write(() =>
+                    {
+                        foreach (var item in items)
+                        {
+                            realm.Add(item);
+                        }
+                    });
+                    var t = clock.Elapsed.TotalMilliseconds;
+                    if (i >= 10)
+                    {
+                        Add($"s2_realm_batch{batch}_commit", t);
+                        Add($"s2_realm_batch{batch}_per_row", t / batch);
+                        AddNative($"s2_batch{batch}_");
+                    }
+                    else
+                    {
+                        Take(Native);
+                    }
+
+                    var rows = Enumerable.Range(0, batch).Select(_ => Operations.NewSqliteItem(Next())).ToArray();
+                    clock.Restart();
+                    full.RunInTransaction(() =>
+                    {
+                        foreach (var row in rows)
+                        {
+                            full.Insert(row);
+                        }
+                    });
+                    t = clock.Elapsed.TotalMilliseconds;
+                    if (i >= 10)
+                    {
+                        Add($"s2_sqlite_full_batch{batch}_per_row", t / batch);
+                    }
+                }
+            }
+
+            // 3. WriteAsync one at a time, awaited (as shipped: allow_grouping false). The caller's thread is blocked only
+            // for the synchronous part of CommitAsync; the rest is waiting for the background flush.
+            for (var i = 0; i < 130; i++)
+            {
+                var item = Operations.NewRealmItem(Next(), categories);
+                clock.Restart();
+                using (var transaction = await realm.BeginWriteAsync())
+                {
+                    var begun = clock.Elapsed.TotalMilliseconds;
+                    realm.Add(item);
+                    var before = clock.Elapsed.TotalMilliseconds;
+                    var commit = transaction.CommitAsync();
+                    var blocked = clock.Elapsed.TotalMilliseconds - before;
+                    await commit;
+                    var total = clock.Elapsed.TotalMilliseconds;
+                    if (i >= 30)
+                    {
+                        Add("s3_async_begin_wait", begun);
+                        Add("s3_async_commit_call_blocked", blocked);
+                        Add("s3_async_total", total);
+                        AddNative("s3_async_");
+                    }
+                    else
+                    {
+                        Take(Native);
+                    }
+                }
+            }
+
+            // 4. Bursts of WriteAsync started together (an app saving many small changes), grouping off then on.
+            foreach (var grouping in new[] { 0, 1, 0, 1 })
+            {
+                SetGrouping(grouping);
+                const int Burst = 200;
+                var items = Enumerable.Range(0, Burst).Select(_ => Operations.NewRealmItem(Next(), categories)).ToArray();
+                Take(Native);
+                clock.Restart();
+                var tasks = items.Select(item => realm.WriteAsync(() => realm.Add(item))).ToArray();
+                var started = clock.Elapsed.TotalMilliseconds;
+                await Task.WhenAll(tasks);
+                var total = clock.Elapsed.TotalMilliseconds;
+                Take(Native);
+                var g = grouping == 1 ? "on" : "off";
+                Add($"s4_burst_grouping_{g}_per_commit", total / Burst);
+                Add($"s4_burst_grouping_{g}_start_ms", started);
+                Add($"s4_burst_grouping_{g}_flush_rounds", Native[20]);
+                Add($"s4_burst_grouping_{g}_commits", Native[15]);
+            }
+
+            SetGrouping(0);
+            var count = realm.All<RealmItem>().Count();
+
+            var ci = CultureInfo.InvariantCulture;
+            var body = string.Join(",", Samples.Select(s =>
+            {
+                var sorted = s.Value.OrderBy(v => v).ToArray();
+                double P(double q) => sorted[(int)Math.Min(sorted.Length - 1, Math.Round(q * (sorted.Length - 1)))];
+                return string.Create(ci, $"\"{s.Key}\":[{P(0.5):F3},{P(0.1):F3},{P(0.9):F3},{sorted.Average():F3},{sorted[^1]:F3},{sorted.Length}]");
+            }));
+            return string.Create(ci, $"{{\"engine\":\"commit-probe-3\",\"rows_after\":{count},{body}}}");
+        }
+    }
+}
