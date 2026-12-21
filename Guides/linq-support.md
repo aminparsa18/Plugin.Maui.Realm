@@ -16,7 +16,7 @@ var oldDogs = realm.All<Dog>().Where(dog => dog.Age > 8);
 ```
 
 ## Ordering Operators
-[`OrderBy`](https://learn.microsoft.com/dotnet/api/system.linq.queryable.orderby), [`OrderByDescending`](https://learn.microsoft.com/dotnet/api/system.linq.queryable.orderbydescending), [`Thenby`](https://learn.microsoft.com/dotnet/api/system.linq.queryable.thenby), and [`ThenByDescending`](https://learn.microsoft.com/dotnet/api/system.linq.queryable.thenbydescending) are all supported. [`Reverse`](https://learn.microsoft.com/dotnet/api/system.linq.queryable.reverse) is supported directly after an ordering (`OrderBy(...).ThenBy(...).Reverse()`), where it flips every sort direction. Realm has no natural order, so `Reverse` without an `OrderBy` throws. You can order by persisted properties on the class that you are querying and by persisted properties of linked objects, such as `dogs.OrderBy(dog => dog.Owner.FirstName)`.
+[`OrderBy`](https://learn.microsoft.com/dotnet/api/system.linq.queryable.orderby), [`OrderByDescending`](https://learn.microsoft.com/dotnet/api/system.linq.queryable.orderbydescending), [`Thenby`](https://learn.microsoft.com/dotnet/api/system.linq.queryable.thenby), and [`ThenByDescending`](https://learn.microsoft.com/dotnet/api/system.linq.queryable.thenbydescending) are all supported. [`Reverse`](https://learn.microsoft.com/dotnet/api/system.linq.queryable.reverse) is supported after an ordering (`OrderBy(...).ThenBy(...).Reverse()`, also with `Where`, `Take` or `DistinctBy` in between), where it flips every sort direction. Rows that compare equal on every sort property keep their order rather than being swapped, so add a `ThenBy` on a unique property when the exact order of ties matters. Realm has no natural order, so `Reverse` without an `OrderBy` throws. You can order by persisted properties on the class that you are querying and by persisted properties of linked objects, such as `dogs.OrderBy(dog => dog.Owner.FirstName)`.
 
 Calling `OrderBy` or `OrderByDescending` again replaces the previous ordering; use `ThenBy` or `ThenByDescending` to add a secondary key.
 
@@ -180,7 +180,22 @@ var recent = realm.All<Note>().OrderByDescending(n => n.Created).Take(5);
 var newest = realm.All<Note>().OrderByDescending(n => n.Created).DistinctBy(n => n.Category);
 ```
 
-Because Realm applies them last, `Where`, `OrderBy`, `ThenBy`, `Reverse` and a second `DistinctBy` after a `Take` (or any filter or ordering after `DistinctBy`) throw `NotSupportedException` instead of returning different rows than LINQ to Objects would. Put the filter and the ordering first.
+Any supported operator can follow them (`Where`, ordering, `Reverse`, another `Take` or `DistinctBy`), and Realm applies each step in the order you wrote it, as LINQ to Objects would. The result is still live and raises change notifications:
+
+```csharp
+// The five most recent notes, shown by title
+var recentByTitle = realm.All<Note>().OrderByDescending(n => n.Created).Take(5).OrderBy(n => n.Title);
+
+// The same five, oldest first
+var recentOldestFirst = realm.All<Note>().OrderByDescending(n => n.Created).Take(5).Reverse();
+
+// Those of the five most recent notes that are pinned (not the five most recent pinned notes)
+var pinnedRecent = realm.All<Note>().OrderByDescending(n => n.Created).Take(5).Where(n => n.IsPinned);
+```
+
+An ordering after `Take` or `DistinctBy` keeps rows that compare equal in the order they arrived, like LINQ's `OrderBy`.
+
+A filter after `Take` or `DistinctBy` (`Where`, or a predicate passed to `Count`, `Any`, `First`, `All`, ...) is checked object by object on the rows those steps keep. It accepts the same predicates as a filter that uses collection operators. When you mean "the first five that match", put the `Where` before the `Take`: that is also faster, because Realm filters with its query engine and indexes there.
 
 <a name="collections-and-backlinks"> </a>
 ## Collections and backlinks

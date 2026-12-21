@@ -73,6 +73,12 @@ internal class ResultsHandle : CollectionHandleBase
             [MarshalAs(UnmanagedType.LPArray), In] NativeQueryArgument[] arguments, IntPtr args_count,
             out NativeException ex);
 
+        [DllImport(InteropConfig.DLL_NAME, EntryPoint = "results_append_filter", CallingConvention = CallingConvention.Cdecl)]
+        public static extern IntPtr append_filter(ResultsHandle results,
+            [MarshalAs(UnmanagedType.LPWStr)] string query_buf, IntPtr query_len,
+            [MarshalAs(UnmanagedType.LPArray), In] NativeQueryArgument[] arguments, IntPtr args_count,
+            out NativeException ex);
+
         [DllImport(InteropConfig.DLL_NAME, EntryPoint = "results_find_value", CallingConvention = CallingConvention.Cdecl)]
         public static extern IntPtr find_value(ResultsHandle results, PrimitiveValue value, out NativeException ex);
 
@@ -274,6 +280,22 @@ internal class ResultsHandle : CollectionHandleBase
     public override void Clear() => throw new NotSupportedException("Clearing a Results collection is not supported.");
 
     protected override IntPtr SnapshotCore(out NativeException ex) => NativeMethods.snapshot(this, out ex);
+
+    /// <summary>
+    /// Returns these results with a filter step applied after their sort, distinct and limit steps (a LINQ Where after
+    /// Take or DistinctBy), where <see cref="CollectionHandleBase.GetFilteredResults"/> filters before them.
+    /// </summary>
+    public ResultsHandle AppendFilter(string query, QueryArgument[] arguments)
+    {
+        EnsureIsOpen();
+
+        var (nativeArgs, handles) = arguments.ToNativeValues();
+        var ptr = NativeMethods.append_filter(this, query, query.IntPtrLength(), nativeArgs, (IntPtr)nativeArgs.Length, out var ex);
+        handles.Dispose();
+
+        ex.ThrowIfNecessary();
+        return new ResultsHandle(Root!, ptr);
+    }
 
     protected override IntPtr GetFilteredResultsCore(string query, NativeQueryArgument[] arguments, out NativeException ex)
         => NativeMethods.get_filtered_results(this, query, query.IntPtrLength(), arguments, (IntPtr)arguments.Length, out ex);

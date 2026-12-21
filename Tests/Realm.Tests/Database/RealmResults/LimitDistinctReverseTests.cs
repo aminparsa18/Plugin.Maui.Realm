@@ -111,14 +111,206 @@ public class LimitDistinctReverseTests : RealmInstanceTest
     }
 
     [Fact]
-    public void FilterOrOrderAfterTake_Throws()
+    public void Where_AfterTake_FiltersTheLimitedRows()
     {
-        var limited = _realm.All<Dog>().OrderBy(d => d.Age).Take(2);
-        Assert.Contains("after Take", Assert.Throws<NotSupportedException>(() => limited.Where(d => d.Age > 1).ToList()).Message);
-        Assert.Contains("after Take", Assert.Throws<NotSupportedException>(() => limited.OrderBy(d => d.Name).ToList()).Message);
-        Assert.Throws<NotSupportedException>(() => limited.Count(d => d.Age > 1));
-        Assert.Throws<NotSupportedException>(() => limited.DistinctBy(d => d.Age).ToList());
-        Assert.Throws<NotSupportedException>(() => limited.Reverse().ToList());
+        var top = _realm.All<Dog>().OrderBy(d => d.Age).ThenBy(d => d.Name).Take(4);
+        Assert.Equal(Sorted().Take(4).Where(d => d.Age > 1).Select(d => d.Name), Names(top.Where(d => d.Age > 1)));
+
+        var prefix = "R";
+        Assert.Equal(Sorted().Take(4).Where(d => d.Name.StartsWith(prefix, StringComparison.Ordinal)).Select(d => d.Name), Names(top.Where(d => d.Name!.StartsWith(prefix))));
+        Assert.Equal(Sorted().Take(4).Where(d => d.Age == 1 || d.Name == "Fido").Select(d => d.Name), Names(top.Where(d => d.Age == 1 || d.Name == "Fido")));
+        Assert.Empty(top.Where(d => d.Age > 100));
+    }
+
+    [Fact]
+    public void Where_AfterTake_WithScalarOperators()
+    {
+        var top = _realm.All<Dog>().OrderBy(d => d.Age).ThenBy(d => d.Name).Take(4);
+        var expected = Sorted().Take(4).ToArray();
+
+        Assert.Equal(expected.Count(d => d.Age > 1), top.Count(d => d.Age > 1));
+        Assert.Equal(expected.Count(d => d.Age > 1), top.Where(d => d.Age > 1).Count());
+        Assert.True(top.Any(d => d.Age == 5));
+        Assert.False(top.Any(d => d.Age == 9));
+        Assert.Equal(expected.First(d => d.Age > 1).Name, top.First(d => d.Age > 1).Name);
+        Assert.Equal(expected.Last(d => d.Age < 5).Name, top.Last(d => d.Age < 5).Name);
+        Assert.True(top.All(d => d.Age < 9));
+        Assert.False(top.All(d => d.Age < 5));
+        Assert.Equal(expected.Where(d => d.Age > 1).Max(d => d.Age), top.Where(d => d.Age > 1).Max(d => d.Age));
+    }
+
+    [Fact]
+    public void Where_AfterDistinctBy()
+    {
+        // Filtering first would keep Spot (the next dog aged 9 after Bella); filtering after DistinctBy drops age 9 entirely.
+        var dogs = _realm.All<Dog>().OrderBy(d => d.Name).DistinctBy(d => d.Age).Where(d => d.Name != "Bella");
+        var expected = Data.OrderBy(d => d.Name, StringComparer.Ordinal).DistinctBy(d => d.Age).Where(d => d.Name != "Bella").Select(d => d.Name);
+        Assert.Equal(expected, Names(dogs));
+    }
+
+    [Fact]
+    public void Where_AfterTake_ThenMoreSteps()
+    {
+        var dogs = _realm.All<Dog>().Where(d => d.Age < 9).OrderBy(d => d.Name).Take(5).Where(d => d.Age != 3).Take(3).OrderByDescending(d => d.Age).ThenBy(d => d.Name).Where(d => d.Age > 1);
+        var expected = Data.Where(d => d.Age < 9).OrderBy(d => d.Name, StringComparer.Ordinal).Take(5).Where(d => d.Age != 3).Take(3)
+            .OrderByDescending(d => d.Age).ThenBy(d => d.Name, StringComparer.Ordinal).Where(d => d.Age > 1).Select(d => d.Name);
+        Assert.Equal(expected, Names(dogs));
+        Assert.Equal(expected.Count(), dogs.Count());
+    }
+
+    [Fact]
+    public void Where_AfterTake_WithCollectionAndLinkPredicates()
+    {
+        var owners = _realm.All<Owner>().OrderBy(o => o.Name).Take(2);
+        Assert.Equal(new[] { "Alice", "Bob" }, owners.Where(o => o.ListOfDogs.Any()).ToArray().Select(o => o.Name));
+        Assert.Equal("Bob", Assert.Single(owners.Where(o => o.ListOfDogs.Any(d => d.Age > 5))).Name);
+
+        var rex = _realm.All<Dog>().Single(d => d.Name == "Rex");
+        Assert.Equal("Alice", Assert.Single(owners.Where(o => o.ListOfDogs.Contains(rex))).Name);
+    }
+
+    [Fact]
+    public void Where_AfterTake_IsLive()
+    {
+        var dogs = _realm.All<Dog>().OrderBy(d => d.Age).ThenBy(d => d.Name).Take(4).Where(d => d.Age > 1);
+        Assert.Equal(new[] { "Zed", "Fido" }, Names(dogs));
+
+        _realm.Write(() => _realm.All<Dog>().Single(d => d.Name == "Max").Age = 4);
+        Assert.Equal(new[] { "Zed", "Max", "Fido" }, Names(dogs));
+    }
+
+    [Fact]
+    public void Where_AfterTake_OverALink_FollowsChangesToTheLinkedObject()
+    {
+        _realm.Write(() =>
+        {
+            _realm.All<Owner>().Single(o => o.Name == "Alice").TopDog = _realm.All<Dog>().Single(d => d.Name == "Rex");
+            _realm.All<Owner>().Single(o => o.Name == "Bob").TopDog = _realm.All<Dog>().Single(d => d.Name == "Bella");
+        });
+
+        var owners = _realm.All<Owner>().OrderBy(o => o.Name).Take(2).Where(o => o.TopDog!.Age > 3);
+        Assert.Equal("Bob", Assert.Single(owners).Name);
+
+        // Only the Dog table changes: the filter step reports it as a dependency, so the results are evaluated again.
+        _realm.Write(() => _realm.All<Dog>().Single(d => d.Name == "Rex").Age = 7);
+        Assert.Equal(new[] { "Alice", "Bob" }, owners.ToArray().Select(o => o.Name));
+    }
+
+    [Fact]
+    public void Where_AfterTake_RaisesNotifications()
+    {
+        // Notifications are computed on the notifier thread, which runs the filter step against its own transaction.
+        var dogs = _realm.All<Dog>().OrderBy(d => d.Age).ThenBy(d => d.Name).Take(4).Where(d => d.Age > 1);
+        ChangeSet? lastChanges = null;
+        using var token = dogs.SubscribeForNotifications((_, changes) =>
+        {
+            if (changes != null)
+            {
+                lastChanges = changes;
+            }
+        });
+        _realm.Refresh();
+
+        RunOnOtherThread(r => r.Write(() => r.All<Dog>().Single(d => d.Name == "Max").Age = 4));
+        _realm.Refresh();
+
+        Assert.NotNull(lastChanges);
+        Assert.Equal(new[] { 1 }, lastChanges!.InsertedIndices);
+        Assert.Equal(new[] { "Zed", "Max", "Fido" }, Names(dogs));
+    }
+
+    private void RunOnOtherThread(Action<Realm> action)
+    {
+        Exception? caught = null;
+        var config = _configuration;
+        var thread = new System.Threading.Thread(() =>
+        {
+            try
+            {
+                using var r = Realm.GetInstance(config);
+                action(r);
+            }
+            catch (Exception ex)
+            {
+                caught = ex;
+            }
+        });
+        thread.Start();
+        thread.Join();
+        if (caught != null)
+        {
+            throw caught;
+        }
+    }
+
+    [Fact]
+    public void OrderBy_AfterTake_SortsTheLimitedRows()
+    {
+        var top = _realm.All<Dog>().OrderBy(d => d.Age).ThenBy(d => d.Name).Take(4);
+        Assert.Equal(Sorted().Take(4).OrderBy(d => d.Name, StringComparer.Ordinal).Select(d => d.Name), Names(top.OrderBy(d => d.Name)));
+        Assert.Equal(Sorted().Take(4).OrderByDescending(d => d.Name, StringComparer.Ordinal).Select(d => d.Name), Names(top.OrderByDescending(d => d.Name)));
+
+        // A later OrderBy replaces the earlier one.
+        Assert.Equal(Sorted().Take(4).OrderBy(d => d.Name, StringComparer.Ordinal).Select(d => d.Name), Names(top.OrderByDescending(d => d.Age).OrderBy(d => d.Name)));
+    }
+
+    [Fact]
+    public void OrderBy_AfterTake_KeepsTheIncomingOrderOfTies()
+    {
+        // Ages 1, 5 and 9 appear twice: ties must stay in the order Take produced them, as LINQ's stable OrderBy does.
+        var byName = _realm.All<Dog>().OrderBy(d => d.Name).Take(6);
+        var expected = Data.OrderBy(d => d.Name, StringComparer.Ordinal).Take(6).OrderBy(d => d.Age).Select(d => d.Name);
+        Assert.Equal(expected, Names(byName.OrderBy(d => d.Age)));
+
+        var thenBy = Data.OrderBy(d => d.Name, StringComparer.Ordinal).Take(6).OrderByDescending(d => d.Age).ThenByDescending(d => d.Name, StringComparer.Ordinal).Select(d => d.Name);
+        Assert.Equal(thenBy, Names(byName.OrderByDescending(d => d.Age).ThenByDescending(d => d.Name)));
+    }
+
+    [Fact]
+    public void OrderBy_AfterTake_WithScalarOperatorsAndTake()
+    {
+        var dogs = _realm.All<Dog>().OrderBy(d => d.Age).ThenBy(d => d.Name).Take(5).OrderByDescending(d => d.Name);
+        var expected = Sorted().Take(5).OrderByDescending(d => d.Name, StringComparer.Ordinal).Select(d => d.Name).ToArray();
+
+        Assert.Equal(5, dogs.Count());
+        Assert.Equal(expected[0], dogs.First().Name);
+        Assert.Equal(expected[^1], dogs.Last().Name);
+        Assert.Equal(expected[2], dogs.ElementAt(2).Name);
+        Assert.Equal(expected.Take(2), Names(dogs.Take(2)));
+    }
+
+    [Fact]
+    public void OrderBy_AfterTake_IsLive()
+    {
+        var top = _realm.All<Dog>().OrderByDescending(d => d.Age).ThenBy(d => d.Name).Take(3).OrderBy(d => d.Name);
+        Assert.Equal(new[] { "Bella", "Fido", "Spot" }, Names(top));
+
+        _realm.Write(() => _realm.Add(new Dog { Name = "Ace", Age = 20 }));
+        Assert.Equal(new[] { "Ace", "Bella", "Spot" }, Names(top));
+    }
+
+    [Fact]
+    public void Take_AfterTake()
+    {
+        var dogs = _realm.All<Dog>().OrderBy(d => d.Age).ThenBy(d => d.Name);
+        Assert.Equal(Sorted().Take(2).Select(d => d.Name), Names(dogs.Take(5).Take(2)));
+        Assert.Equal(Sorted().Take(2).Select(d => d.Name), Names(dogs.Take(2).Take(5)));
+    }
+
+    [Fact]
+    public void DistinctBy_AfterTake()
+    {
+        var dogs = _realm.All<Dog>().OrderBy(d => d.Name).Take(5);
+        var expected = Data.OrderBy(d => d.Name, StringComparer.Ordinal).Take(5).DistinctBy(d => d.Age).Select(d => d.Name);
+        Assert.Equal(expected, Names(dogs.DistinctBy(d => d.Age)));
+    }
+
+    [Fact]
+    public void OrderBy_AfterDistinctBy()
+    {
+        var dogs = _realm.All<Dog>().OrderBy(d => d.Name).DistinctBy(d => d.Age).OrderByDescending(d => d.Age);
+        var expected = Data.OrderBy(d => d.Name, StringComparer.Ordinal).DistinctBy(d => d.Age).OrderByDescending(d => d.Age).Select(d => d.Name);
+        Assert.Equal(expected, Names(dogs));
     }
 
     [Fact]
@@ -152,7 +344,7 @@ public class LimitDistinctReverseTests : RealmInstanceTest
     public void DistinctBy_UnsupportedKey_Throws()
     {
         Assert.Throws<NotSupportedException>(() => _realm.All<Dog>().DistinctBy(d => d.Age + 1).ToList());
-        Assert.Throws<NotSupportedException>(() => _realm.All<Dog>().Take(2).DistinctBy(d => d.Age).ToList());
+        Assert.Throws<NotSupportedException>(() => _realm.All<Dog>().Take(2).DistinctBy(d => d.Age + 1).ToList());
     }
 
     [Fact]
@@ -181,9 +373,33 @@ public class LimitDistinctReverseTests : RealmInstanceTest
     }
 
     [Fact]
+    public void Reverse_AfterTake_ReversesTheLimitedRows()
+    {
+        var dogs = _realm.All<Dog>().OrderBy(d => d.Age).ThenBy(d => d.Name).Take(3);
+        Assert.Equal(Sorted().Take(3).Reverse().Select(d => d.Name), Names(dogs.Reverse()));
+        Assert.Equal(Sorted().Take(3).Select(d => d.Name), Names(dogs.Reverse().Reverse()));
+        Assert.Equal(Sorted().Take(3).Reverse().Take(2).Select(d => d.Name), Names(dogs.Reverse().Take(2)));
+    }
+
+    [Fact]
+    public void Reverse_AfterOrderByAfterTake()
+    {
+        var dogs = _realm.All<Dog>().OrderBy(d => d.Age).ThenBy(d => d.Name).Take(4).OrderBy(d => d.Name).Reverse();
+        Assert.Equal(Sorted().Take(4).OrderBy(d => d.Name, StringComparer.Ordinal).Reverse().Select(d => d.Name), Names(dogs));
+    }
+
+    [Fact]
+    public void Reverse_AfterDistinctBy()
+    {
+        var dogs = _realm.All<Dog>().OrderBy(d => d.Name).DistinctBy(d => d.Age).Reverse();
+        Assert.Equal(Data.OrderBy(d => d.Name, StringComparer.Ordinal).DistinctBy(d => d.Age).Reverse().Select(d => d.Name), Names(dogs));
+    }
+
+    [Fact]
     public void Reverse_WithoutOrdering_Throws()
     {
         var ex = Assert.Throws<NotSupportedException>(() => _realm.All<Dog>().Reverse().ToList());
-        Assert.Contains("directly after OrderBy", ex.Message);
+        Assert.Contains("after OrderBy", ex.Message);
+        Assert.Throws<NotSupportedException>(() => _realm.All<Dog>().Take(3).Reverse().ToList());
     }
 }

@@ -6,6 +6,13 @@ All notable changes to Plugin.Maui.Realm are documented in this file. The format
 
 ## [Unreleased]
 
+### Added
+- LINQ: `Where`, `OrderBy`, `OrderByDescending`, `ThenBy`, `Reverse`, `Take` and `DistinctBy` can follow `Take` or
+  `DistinctBy` (for example `OrderByDescending(n => n.Created).Take(5).OrderBy(n => n.Title)` or `.Take(5).Where(n => n.IsPinned)`),
+  where they used to throw. Realm applies each step in the order written and the results stay live. A `Where` there is
+  a new filter step in core (a `FilterDescriptor` that parses the query again for the table it runs on, so it also works
+  on the notifier thread) and a new wrapper export, `results_append_filter`.
+
 ### Fixed
 - The source generator's by-name `GetValue` of an unmanaged object returned an `int` property as a `float` when all of the
   model's properties were numeric (the switch expression took the arms' common type). Each value now keeps its type.
