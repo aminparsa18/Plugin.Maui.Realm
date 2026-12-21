@@ -1,0 +1,6 @@
+{
+  "microsoft.net.sdk.android": "36.1.118/10.0.100",
+  "microsoft.net.sdk.ios": "26.5.10318/10.0.100",
+  "microsoft.net.sdk.maccatalyst": "27.0.10742/10.0.100",
+  "microsoft.net.sdk.maui": "10.0.110/10.0.100"
+}
