@@ -209,9 +209,10 @@ REALM_EXPORT int32_t results_get_aggregate(Results& results, size_t property_ndx
         const bool int_sum_or_average = col.get_type() == col_type_Int && (op == 0 || op == 3);
         const auto& ordering = results.get_descriptor_ordering();
 
-        // Without DISTINCT or LIMIT the order does not change which rows count, so core can aggregate while it runs
-        // the query, without building a TableView.
-        const bool use_query = !ordering.will_apply_distinct() && !ordering.will_apply_limit() && !ordering.will_apply_filter();
+        // Without DISTINCT, LIMIT, SKIP or filter steps the order does not change which rows count, so core can
+        // aggregate while it runs the query, without building a TableView.
+        const bool use_query = !ordering.will_apply_distinct() && !ordering.will_apply_limit() &&
+                               !ordering.will_apply_skip() && !ordering.will_apply_filter();
         util::Optional<Query> query;
         if (use_query)
             query = results.get_query();
@@ -321,6 +322,39 @@ REALM_EXPORT Results* results_append_ordering(const Results& results, uint16_t* 
     });
 }
 
+// These results with the DISTINCT steps of a query string ("TRUEPREDICATE DISTINCT(Owner.Name)") appended, keeping rows
+// with a null link on the way to a distinct column as rows with a null value there (LINQ DistinctBy and GroupBy).
+// A DISTINCT in a query string the user writes removes those rows, as Realm documents.
+REALM_EXPORT Results* results_append_distinct(const Results& results, uint16_t* query_buf, size_t query_len, NativeException::Marshallable& ex)
+{
+    return handle_errors(ex, [&]() {
+        auto table = results.get_table();
+        if (!table) {
+            return get_empty_results();
+        }
+
+        Utf16StringAccessor query_string(query_buf, query_len);
+        query_parser::KeyPathMapping mapping;
+        realm::populate_keypath_mapping(mapping, *results.get_realm());
+
+        Query parsed_query = table->query(query_string, std::vector<Mixed>{}, mapping);
+        DescriptorOrdering ordering = results.get_descriptor_ordering();
+        if (auto parsed_ordering = parsed_query.get_ordering()) {
+            for (size_t i = 0; i < parsed_ordering->size(); i++) {
+                if (parsed_ordering->get_type(i) != DescriptorType::Distinct) {
+                    throw std::invalid_argument("results_append_distinct takes DISTINCT steps only");
+                }
+
+                DistinctDescriptor distinct(*static_cast<const DistinctDescriptor*>((*parsed_ordering)[i]));
+                distinct.set_keep_null_links(true);
+                ordering.append_distinct(std::move(distinct));
+            }
+        }
+
+        return new Results(results.get_realm(), results.get_query(), std::move(ordering));
+    });
+}
+
 // These results in the opposite order: a step after their sort, distinct, limit and filter steps (LINQ Reverse).
 REALM_EXPORT Results* results_append_reverse(const Results& results, NativeException::Marshallable& ex)
 {
@@ -331,6 +365,20 @@ REALM_EXPORT Results* results_append_reverse(const Results& results, NativeExcep
 
         DescriptorOrdering ordering = results.get_descriptor_ordering();
         ordering.append_reverse();
+        return new Results(results.get_realm(), results.get_query(), std::move(ordering));
+    });
+}
+
+// The results without their first `count` rows, as a step after their sort, distinct, limit, filter and reverse steps.
+REALM_EXPORT Results* results_append_skip(const Results& results, size_t count, NativeException::Marshallable& ex)
+{
+    return handle_errors(ex, [&]() {
+        if (!results.get_table()) {
+            return get_empty_results();
+        }
+
+        DescriptorOrdering ordering = results.get_descriptor_ordering();
+        ordering.append_skip(count);
         return new Results(results.get_realm(), results.get_query(), std::move(ordering));
     });
 }
