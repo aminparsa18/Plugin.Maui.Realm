@@ -20,8 +20,21 @@ All notable changes to Plugin.Maui.Realm are documented in this file. The format
   (`IReadOnlyList<T>`, `IList`, `INotifyCollectionChanged`, `INotifyPropertyChanged`) instead of a sequence evaluated
   on each enumeration, so a MAUI `CollectionView` or `Picker` can bind to it. A projection raises a replace when the
   projected property changes, and nothing when another property does.
+- LINQ: `Skip(n)` is supported anywhere in a query (`OrderByDescending(n => n.Created).Skip(40).Take(20)`), with
+  `Count`, `First`, `ElementAt`, aggregates and notifications agreeing with the rows. Core patch (`SkipDescriptor`, with
+  the count and limit fast paths taught about it) and a new wrapper export, `results_append_skip`.
+- LINQ: `GroupBy(key)` over a Realm query returns a live list of groups that a MAUI `CollectionView` with
+  `IsGrouped="True"` can bind to. Each group is a live query of the rows with its key. The key can be a persisted
+  property, a path through links, or an anonymous object of them. Groups and their rows come in LINQ to Objects' order.
+- LINQ: `Select` accepts any selector over the object (`d => new { d.Name, d.Age }`, `o => o.Price * o.Quantity`,
+  `n => new NoteViewModel(n)`) and returns a live list. A replace is raised when a property the selector reads changes,
+  or for any change of the object when the selector uses the object itself.
 
 ### Fixed
+- LINQ `DistinctBy` over a path through links (`DistinctBy(o => o.Owner.Name)`) dropped every row with a null link on
+  the path; LINQ keeps one of them under a `null` key. Core's DISTINCT has a mode that keeps them, used by LINQ through a
+  new wrapper export, `results_append_distinct`. A `DISTINCT(...)` in a query string still removes them, as Realm
+  documents.
 - `Take(n)` on a list's `AsRealmQueryable()` reported the list's full count, and the rows past `n` read as `null`
   (core counted the matches of a query over a list without its limit). Core patch.
 - The source generator's by-name `GetValue` of an unmanaged object returned an `int` property as a `float` when all of the

@@ -28,7 +28,8 @@ using Xunit;
 namespace Realms.Tests.Database;
 
 /// <summary>
-/// Select of a persisted property, a link path or the object itself. Operators applied after the Select run in memory.
+/// Select of a persisted property, a link path, the object itself or a computed value. Operators applied after the Select
+/// run in memory.
 /// </summary>
 [Preserve(AllMembers = true)]
 public class SelectProjectionTests : RealmInstanceTest
@@ -232,14 +233,113 @@ public class SelectProjectionTests : RealmInstanceTest
     }
 
     [Fact]
-    public void Select_UnsupportedProjections_Throw()
+    public void Select_WithIndex_Throws()
     {
-        var dogs = _realm.All<Dog>();
-        Assert.Contains("materialize", Assert.Throws<NotSupportedException>(() => dogs.Select(d => d.Age * 2).ToList()).Message);
-        Assert.Throws<NotSupportedException>(() => dogs.Select(d => new { d.Name, d.Age }).ToList());
-        Assert.Throws<NotSupportedException>(() => _realm.All<Owner>().Select(o => o.ListOfDogs).ToList());
-        Assert.Throws<NotSupportedException>(() => dogs.Select((d, i) => d.Name).ToList());
-        Assert.Throws<NotSupportedException>(() => dogs.Select(d => d.Name!.Length).ToList());
+        Assert.Throws<NotSupportedException>(() => _realm.All<Dog>().Select((d, i) => d.Name).ToList());
+    }
+
+    private sealed class DogViewModel
+    {
+        public DogViewModel(Dog dog)
+        {
+            Title = $"{dog.Name} ({dog.Age})";
+        }
+
+        public string Title { get; }
+    }
+
+    [Fact]
+    public void Select_Computed_MatchesLinqToObjects()
+    {
+        var dogs = _realm.All<Dog>().OrderBy(d => d.Name);
+        var data = Data.OrderBy(d => d.Name, StringComparer.Ordinal).ToArray();
+
+        Assert.Equal(data.Select(d => new { d.Name, d.Age }), dogs.Select(d => new { Name = d.Name!, d.Age }).ToArray());
+        Assert.Equal(data.Select(d => d.Age * 2), dogs.Select(d => d.Age * 2).ToArray());
+        Assert.Equal(data.Select(d => d.Name.Length), dogs.Select(d => d.Name!.Length).ToArray());
+        Assert.Equal(data.Select(d => $"{d.Name} ({d.Age})"), dogs.Select(d => new DogViewModel(d)).ToArray().Select(vm => vm.Title));
+        Assert.Equal(data.Select(d => (d.Name, d.Age > 2)), dogs.Select(d => ValueTuple.Create(d.Name!, d.Age > 2)).ToArray());
+
+        var factor = 3;
+        Assert.Equal(data.Select(d => d.Age * factor), dogs.Select(d => d.Age * factor).ToArray());
+    }
+
+    [Fact]
+    public void Select_Computed_OverLinksAndCollections()
+    {
+        var owners = _realm.All<Owner>().OrderBy(o => o.Name);
+        Assert.Equal(new[] { "Rex", "Rex", "Spot", "none" }, owners.Select(o => o.TopDog == null ? "none" : o.TopDog.Name!).ToArray());
+        Assert.Equal(new[] { 2, 2, 10, -1 }, owners.Select(o => o.TopDog != null ? o.TopDog.Age + 1 : -1).ToArray());
+        Assert.Equal(new[] { 0, 0, 0, 0 }, owners.Select(o => o.ListOfDogs.Count).ToArray());
+        Assert.Equal(4, owners.Select(o => new { o.Name, Dogs = o.ListOfDogs }).Count());
+    }
+
+    [Fact]
+    public void Select_Computed_IsALiveList()
+    {
+        var titles = (IReadOnlyList<string>)_realm.All<Dog>().Where(d => d.Age > 4).OrderBy(d => d.Name).Select(d => d.Name + "!");
+        Assert.Equal(new[] { "Fido!", "Rover!", "Spot!" }, titles);
+
+        _realm.Write(() => _realm.Add(new Dog { Name = "Ace", Age = 7 }));
+        Assert.Equal(4, titles.Count);
+        Assert.Equal("Ace!", titles[0]);
+    }
+
+    [Fact]
+    public void Select_Computed_RaisesReplaceOnlyForPropertiesItReads()
+    {
+        var pairs = _realm.All<Dog>().OrderBy(d => d.Name).Select(d => new { d.Name, Double = d.Age * 2 });
+        var events = new List<NotifyCollectionChangedEventArgs>();
+        ((INotifyCollectionChanged)pairs).CollectionChanged += (_, e) => events.Add(e);
+        _realm.Refresh();
+        events.Clear();
+
+        // Vaccinated is not read: no event.
+        RunOnOtherThread(r => r.Write(() => r.All<Dog>().Single(d => d.Name == "Rex").Vaccinated = true));
+        _realm.Refresh();
+        Assert.Empty(events);
+
+        // Age is read: the value of Rex (third by name) is replaced.
+        RunOnOtherThread(r => r.Write(() => r.All<Dog>().Single(d => d.Name == "Rex").Age = 30));
+        _realm.Refresh();
+        var replaced = Assert.Single(events);
+        Assert.Equal(NotifyCollectionChangedAction.Replace, replaced.Action);
+        Assert.Equal(2, replaced.NewStartingIndex);
+        Assert.Equal(60, pairs.ToArray()[2].Double);
+    }
+
+    [Fact]
+    public void Select_Computed_FromTheWholeObject_RaisesReplaceForAnyChange()
+    {
+        // The selector receives the object, so any property can change its value.
+        var titles = _realm.All<Dog>().OrderBy(d => d.Name).Select(d => new DogViewModel(d));
+        var events = new List<NotifyCollectionChangedEventArgs>();
+        ((INotifyCollectionChanged)titles).CollectionChanged += (_, e) => events.Add(e);
+        _realm.Refresh();
+        events.Clear();
+
+        RunOnOtherThread(r => r.Write(() => r.All<Dog>().Single(d => d.Name == "Rex").Age = 30));
+        _realm.Refresh();
+        var replaced = Assert.Single(events);
+        Assert.Equal(NotifyCollectionChangedAction.Replace, replaced.Action);
+        Assert.Equal("Rex (30)", ((IReadOnlyList<DogViewModel>)titles)[2].Title);
+    }
+
+    [Fact]
+    public void Select_Computed_OverACollection_RaisesReplaceWhenItChanges()
+    {
+        var counts = _realm.All<Owner>().OrderBy(o => o.Name).Select(o => o.ListOfDogs.Count);
+        var events = new List<NotifyCollectionChangedEventArgs>();
+        ((INotifyCollectionChanged)counts).CollectionChanged += (_, e) => events.Add(e);
+        _realm.Refresh();
+        events.Clear();
+
+        RunOnOtherThread(r => r.Write(() => r.All<Owner>().Single(o => o.Name == "Bob").ListOfDogs.Add(r.All<Dog>().First())));
+        _realm.Refresh();
+        var replaced = Assert.Single(events);
+        Assert.Equal(NotifyCollectionChangedAction.Replace, replaced.Action);
+        Assert.Equal(1, replaced.NewStartingIndex);
+        Assert.Equal(1, ((IReadOnlyList<int>)counts)[1]);
     }
 
     private void RunOnOtherThread(Action<Realm> action)

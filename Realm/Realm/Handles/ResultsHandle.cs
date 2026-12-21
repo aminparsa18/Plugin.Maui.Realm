@@ -86,6 +86,13 @@ internal class ResultsHandle : CollectionHandleBase
         [DllImport(InteropConfig.DLL_NAME, EntryPoint = "results_append_reverse", CallingConvention = CallingConvention.Cdecl)]
         public static extern IntPtr append_reverse(ResultsHandle results, out NativeException ex);
 
+        [DllImport(InteropConfig.DLL_NAME, EntryPoint = "results_append_distinct", CallingConvention = CallingConvention.Cdecl)]
+        public static extern IntPtr append_distinct(ResultsHandle results,
+            [MarshalAs(UnmanagedType.LPWStr)] string query_buf, IntPtr query_len, out NativeException ex);
+
+        [DllImport(InteropConfig.DLL_NAME, EntryPoint = "results_append_skip", CallingConvention = CallingConvention.Cdecl)]
+        public static extern IntPtr append_skip(ResultsHandle results, IntPtr count, out NativeException ex);
+
         [DllImport(InteropConfig.DLL_NAME, EntryPoint = "results_find_value", CallingConvention = CallingConvention.Cdecl)]
         public static extern IntPtr find_value(ResultsHandle results, PrimitiveValue value, out NativeException ex);
 
@@ -324,6 +331,29 @@ internal class ResultsHandle : CollectionHandleBase
         EnsureIsOpen();
 
         var ptr = NativeMethods.append_reverse(this, out var ex);
+        ex.ThrowIfNecessary();
+        return new ResultsHandle(Root!, ptr);
+    }
+
+    /// <summary>
+    /// Returns these results with the DISTINCT steps of <paramref name="steps"/> ("TRUEPREDICATE DISTINCT(Owner.Name)")
+    /// appended, where a row with a null link on the way to a key counts as having a null key, as in LINQ.
+    /// </summary>
+    public ResultsHandle AppendDistinct(string steps)
+    {
+        EnsureIsOpen();
+
+        var ptr = NativeMethods.append_distinct(this, steps, steps.IntPtrLength(), out var ex);
+        ex.ThrowIfNecessary();
+        return new ResultsHandle(Root!, ptr);
+    }
+
+    /// <summary>Returns these results without their first <paramref name="count"/> rows, as a step after their other steps.</summary>
+    public ResultsHandle AppendSkip(int count)
+    {
+        EnsureIsOpen();
+
+        var ptr = NativeMethods.append_skip(this, (IntPtr)count, out var ex);
         ex.ThrowIfNecessary();
         return new ResultsHandle(Root!, ptr);
     }

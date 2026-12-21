@@ -169,8 +169,8 @@ var ownersOfRex = realm.All<Person>().Where(p => favoriteDogs.Contains(p.Dog)); 
 The comparison is the same as `==`: case-sensitive for strings, `null` in the collection matches a `null` property, and objects must be managed. An empty collection matches nothing. The item must be a persisted property (not a computed value), and overloads that take an `IEqualityComparer<T>` are not supported.
 
 <a name="take-and-distinctby"> </a>
-## Take and DistinctBy
-`Take(n)` limits the results to the first `n` rows and `DistinctBy(key)` keeps the first row for each value of a persisted property (or link path, or an anonymous key such as `new { p.Category, p.Year }`). Both are applied by Realm after filtering and ordering, and the results stay live:
+## Take, Skip and DistinctBy
+`Take(n)` limits the results to the first `n` rows, `Skip(n)` drops the first `n` rows, and `DistinctBy(key)` keeps the first row for each value of a persisted property (or link path, or an anonymous key such as `new { p.Category, p.Year }`). They are applied by Realm after filtering and ordering, and the results stay live:
 
 ```csharp
 // The five most recent notes
@@ -178,9 +178,14 @@ var recent = realm.All<Note>().OrderByDescending(n => n.Created).Take(5);
 
 // The newest note per category
 var newest = realm.All<Note>().OrderByDescending(n => n.Created).DistinctBy(n => n.Category);
+
+// The third page of 20 notes
+var page = realm.All<Note>().OrderByDescending(n => n.Created).Skip(40).Take(20);
 ```
 
-Any supported operator can follow them (`Where`, ordering, `Reverse`, another `Take` or `DistinctBy`), and Realm applies each step in the order you wrote it, as LINQ to Objects would. The result is still live and raises change notifications:
+`Skip(0)` and a negative count keep every row, and skipping past the end gives an empty result, as in LINQ to Objects. Because a Realm query reads its objects only when you access them, a `CollectionView` bound to the whole query does not need paging to stay fast; `Skip` is there for code that pages explicitly.
+
+Any supported operator can follow them (`Where`, ordering, `Reverse`, another `Take`, `Skip` or `DistinctBy`), and Realm applies each step in the order you wrote it, as LINQ to Objects would. The result is still live and raises change notifications:
 
 ```csharp
 // The five most recent notes, shown by title
@@ -193,9 +198,50 @@ var recentOldestFirst = realm.All<Note>().OrderByDescending(n => n.Created).Take
 var pinnedRecent = realm.All<Note>().OrderByDescending(n => n.Created).Take(5).Where(n => n.IsPinned);
 ```
 
-An ordering after `Take` or `DistinctBy` keeps rows that compare equal in the order they arrived, like LINQ's `OrderBy`.
+An ordering after `Take`, `Skip` or `DistinctBy` keeps rows that compare equal in the order they arrived, like LINQ's `OrderBy`.
 
-A filter after `Take` or `DistinctBy` (`Where`, or a predicate passed to `Count`, `Any`, `First`, `All`, ...) is checked object by object on the rows those steps keep. It accepts the same predicates as a filter that uses collection operators. When you mean "the first five that match", put the `Where` before the `Take`: that is also faster, because Realm filters with its query engine and indexes there.
+A filter after `Take`, `Skip` or `DistinctBy` (`Where`, or a predicate passed to `Count`, `Any`, `First`, `All`, ...) is checked object by object on the rows those steps keep. It accepts the same predicates as a filter that uses collection operators. When you mean "the first five that match", put the `Where` before the `Take`: that is also faster, because Realm filters with its query engine and indexes there.
+
+<a name="grouping"> </a>
+## Grouping
+[`GroupBy`](https://learn.microsoft.com/dotnet/api/system.linq.queryable.groupby) is supported with a key selector whose key is a persisted property, a path through links, or an anonymous object of them:
+
+```csharp
+var byCategory = realm.All<Note>().OrderBy(n => n.Category).ThenByDescending(n => n.Created).GroupBy(n => n.Category);
+var byMonth = realm.All<Note>().GroupBy(n => new { n.Year, n.Month });
+var byOwner = realm.All<Dog>().GroupBy(d => d.Owner); // the null group holds the dogs without an owner
+```
+
+The groups and the rows inside each group come in the order LINQ to Objects gives them: groups in the order of their first row, rows in the query's order. To list the groups in key order, order by the key before `GroupBy`, as above.
+
+The result is a live read-only list of groups (`IReadOnlyList<IGrouping<TKey, T>>`, `IList`, `INotifyCollectionChanged`, `INotifyPropertyChanged`), so a MAUI `CollectionView` with `IsGrouped="True"` can bind to it directly, with `{Binding Key}` in the group header. Each group is itself a live Realm query of the rows with its key: it raises its own change notifications, and operators applied to a group (`group.Count()`, `group.AsQueryable().OrderBy(...)`) run in Realm. The list of groups raises an add when a new key appears, a remove when the last row of a key goes away, and a replace when the first row of a group changes its key. Reading the same position twice returns the same group object.
+
+Operators applied to the list of groups (`Select(g => new { g.Key, Count = g.Count() })`, `ToDictionary(g => g.Key)`, ...) run in memory over the groups at the time you enumerate the result. The overloads with an element selector, a result selector or a comparer are not supported, nor are computed keys (`d => d.Age / 10`): materialize the query with `ToList()` or `AsEnumerable()` first and group with LINQ to Objects. A non-nullable key over a link that is `null` throws; use the nullable type (`GroupBy(o => (int?)o.TopDog.Age)`).
+
+<a name="projection"> </a>
+## Projection
+[`Select`](https://learn.microsoft.com/dotnet/api/system.linq.queryable.select) is supported with any selector that takes the object: a persisted property, a path through links, several properties, a computed value, or a view model built from the object.
+
+```csharp
+var names = realm.All<Dog>().Where(d => d.Age > 2).OrderBy(d => d.Name).Select(d => d.Name).ToList();
+var ages = realm.All<Dog>().Select(d => d.Age).Distinct().OrderBy(a => a);
+var ownerNames = realm.All<Owner>().Select(o => o.TopDog.Name); // null where TopDog is null
+var rows = realm.All<Order>().Select(o => new { o.Number, Total = o.Price * o.Quantity });
+var items = realm.All<Note>().OrderByDescending(n => n.Created).Select(n => new NoteViewModel(n));
+```
+
+Filter and sort before the `Select`: those run in Realm. After a `Select` you get a live read-only list of the values, not a Realm collection. It implements `IReadOnlyList<T>`, `IList`, `INotifyCollectionChanged` and `INotifyPropertyChanged`: its count and items always read the database as it is, and it raises the query's add, remove and move events, so a MAUI `CollectionView` or `Picker` bound to it stays up to date. It also raises a replace when a value can have changed:
+
+* When the selector only reads persisted properties of the object and of linked objects (`d => d.Name`, `o => new { o.Number, Total = o.Price * o.Quantity }`, `d => d.Owner.Name.Length`), a replace is raised when one of those properties changes, and changes to other properties raise nothing.
+* When the selector passes the object itself somewhere (`n => new NoteViewModel(n)`), reads a linked object or a collection as a whole, or reads a property that is not persisted, a replace is raised for any change of the object.
+
+A selector that reads a single persisted property or path is answered by Realm directly. Any other selector runs on the object each time a value is read, so it should be cheap and must not change the database, and each read returns a new value (a new view model, for example). Every operator you apply after the `Select` (`Distinct`, `OrderBy`, `Where`, `Skip`, `GroupBy`, ...) runs in memory with LINQ to Objects, over the values at the moment you enumerate the result, and is not live. `Select(d => d)` returns the query unchanged. A projection of a non-nullable type over a link that is `null` throws; project to the nullable type (`Select(o => (int?)o.TopDog.Age)`) instead. The overload that takes the index of the row is not supported.
+
+The [select](https://msdn.microsoft.com/en-us/library/bb384087.aspx) and [group](https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/group-clause) keywords of the query syntax are supported the same way:
+```csharp
+var oldDogNames = from d in realm.All<Dog>() where d.Age > 8 select d.Name;
+var byAge = from d in realm.All<Dog>() orderby d.Age group d by d.Age;
+```
 
 <a name="collections-and-backlinks"> </a>
 ## Collections and backlinks
@@ -262,41 +308,14 @@ var recentLogEntries = realm.All<LogEntry>().Where(l => l.TimeStamp > DateTime.N
 
 Here, the `recentLogEntries` variable will contain all the log entries that have a `TimeStamp` later than one hour before the time when the query was first run (via [foreach](https://msdn.microsoft.com/en-us/library/ttw7t8t6.aspx), [`ToList`](https://learn.microsoft.com/dotnet/api/system.linq.enumerable.tolist) etc.). Newly added log entries will be included on subsequent runs, but the time they are compared to will not be updated.
 
-## Not yet supported
+## Unsupported operators
 
-The following features are not yet supported. A few of them will not be supported as the Realm architecture renders them unnecessary.
+The following operators are not supported, and throw `NotSupportedException`. To use them, materialize the query first with `ToList()` or `AsEnumerable()` and apply them with LINQ to Objects.
 
-### Grouping Operators
-[`GroupBy`](https://learn.microsoft.com/dotnet/api/system.linq.queryable.groupby) is not supported.
-
-### Set Operators
-[`Union`](https://learn.microsoft.com/dotnet/api/system.linq.queryable.union), [`Intersect`](https://learn.microsoft.com/dotnet/api/system.linq.queryable.intersect), and [`Except`](https://learn.microsoft.com/dotnet/api/system.linq.queryable.except) are not supported. [`Distinct`](https://learn.microsoft.com/dotnet/api/system.linq.queryable.distinct) without a key is accepted and changes nothing, because every Realm object in a query is already distinct; use [`DistinctBy`](https://learn.microsoft.com/dotnet/api/system.linq.queryable.distinctby) to remove duplicates of a property, see [Take and DistinctBy](#take-and-distinctby).
-
-### Partitioning Operators
-[`Skip`](https://learn.microsoft.com/dotnet/api/system.linq.queryable.skip), [`TakeWhile`](https://learn.microsoft.com/dotnet/api/system.linq.queryable.takewhile), and [`SkipWhile`](https://learn.microsoft.com/dotnet/api/system.linq.queryable.skipwhile) are not supported: Realm Core has a limit but no offset. [`Take`](https://learn.microsoft.com/dotnet/api/system.linq.queryable.take) is supported, see below.
-
-### Projection Operators
-[`Select`](https://learn.microsoft.com/dotnet/api/system.linq.queryable.select) is supported with a persisted property, a path through links, or the object itself. [`SelectMany`](https://learn.microsoft.com/dotnet/api/system.linq.queryable.selectmany) is not supported.
-
-```csharp
-var names = realm.All<Dog>().Where(d => d.Age > 2).OrderBy(d => d.Name).Select(d => d.Name).ToList();
-var ages = realm.All<Dog>().Select(d => d.Age).Distinct().OrderBy(a => a);
-var ownerNames = realm.All<Owner>().Select(o => o.TopDog.Name); // null where TopDog is null
-var topDogs = realm.All<Owner>().Select(o => o.TopDog).Distinct();
-```
-
-Filter and sort before the `Select`: those run in Realm. After a `Select` you get a live read-only list of the values, not a Realm collection. It implements `IReadOnlyList<T>`, `IList`, `INotifyCollectionChanged` and `INotifyPropertyChanged`: its count and items always read the database as it is, and it raises the query's add, remove and move events, plus a replace when the projected property of an object changes (changes to other properties raise nothing), so a MAUI `CollectionView` or `Picker` bound to it stays up to date. Every operator you apply to it (`Distinct`, `OrderBy`, `Where`, `Skip`, `GroupBy`, ...) runs in memory with LINQ to Objects, over the values at the moment you enumerate the result, and is not live. `Select(d => d)` returns the query unchanged. A projection of a non-nullable type over a link that is `null` throws; project to the nullable type (`Select(o => (int?)o.TopDog.Age)`) instead. Computed values (`d => d.Age * 2`), several properties (`d => new { d.Name, d.Age }`) and collection properties are not supported: call `ToList()` or `AsEnumerable()` first and project with LINQ to Objects.
-
-The [select](https://msdn.microsoft.com/en-us/library/bb384087.aspx) keyword used with the query syntax is supported as long as you select the [`IRealmObject`](xref:Realms.IRealmObject) itself and not some derivative:
-```csharp
-var oldDogs = from d in realm.All<Dog>() where d.Age > 8 select d;
-```
-
-## Concatenation Operators
-[`Concat`](https://learn.microsoft.com/dotnet/api/system.linq.queryable.concat) is not supported.
-
-### Join Operators
-[`Join`](https://learn.microsoft.com/dotnet/api/system.linq.queryable.join) and [`GroupJoin`](https://learn.microsoft.com/dotnet/api/system.linq.queryable.groupjoin) are not supported.
+* Set operators: [`Union`](https://learn.microsoft.com/dotnet/api/system.linq.queryable.union), [`Intersect`](https://learn.microsoft.com/dotnet/api/system.linq.queryable.intersect) and [`Except`](https://learn.microsoft.com/dotnet/api/system.linq.queryable.except). Combine the conditions in one `Where` instead (`||` for a union, `&&` for an intersection, `&& !` for a difference). [`Distinct`](https://learn.microsoft.com/dotnet/api/system.linq.queryable.distinct) without a key is accepted and changes nothing, because every Realm object in a query is already distinct; use [`DistinctBy`](https://learn.microsoft.com/dotnet/api/system.linq.queryable.distinctby) to remove duplicates of a property, see [Take, Skip and DistinctBy](#take-and-distinctby).
+* Partitioning by a condition: [`TakeWhile`](https://learn.microsoft.com/dotnet/api/system.linq.queryable.takewhile) and [`SkipWhile`](https://learn.microsoft.com/dotnet/api/system.linq.queryable.skipwhile).
+* [`SelectMany`](https://learn.microsoft.com/dotnet/api/system.linq.queryable.selectmany) and [`Concat`](https://learn.microsoft.com/dotnet/api/system.linq.queryable.concat). To list the objects of a collection property across several objects, query the element type through its backlinks instead, see [Collections and backlinks](#collections-and-backlinks).
+* [`Join`](https://learn.microsoft.com/dotnet/api/system.linq.queryable.join) and [`GroupJoin`](https://learn.microsoft.com/dotnet/api/system.linq.queryable.groupjoin).
 
 Note that joins are less vital when using Realm than when using a relational database and an ORM. Instead of using keys to identify relations, you simply refer to the related object.
 

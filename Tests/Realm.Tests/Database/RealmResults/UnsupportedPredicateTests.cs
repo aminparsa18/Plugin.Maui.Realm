@@ -130,8 +130,8 @@ public class UnsupportedPredicateTests : RealmInstanceTest
         Assert.Equal(new[] { "Bob" }, OwnerNames(owners.Where(o => o.ListOfDogs.Any(d => d.Age > 4))));
         Assert.Equal(new[] { "Bob" }, OwnerNames(owners.Filter("ANY ListOfDogs.Age > 4")));
 
-        // Skip: LINQ throws, Realm Core has no offset.
-        Assert.Throws<NotSupportedException>(() => dogs.OrderBy(d => d.Age).Skip(1).ToList());
+        // Skip is supported; the query string has LIMIT but no offset.
+        Assert.Equal(new[] { "Fido", "Spot" }, Names(dogs.OrderBy(d => d.Age).Skip(1)));
         Assert.Equal(new[] { "Fido", "Rex" }, Names(dogs.Filter("TRUEPREDICATE SORT(Age ASC) LIMIT(2)")));
 
         // Flipped operands are normalized: the constant can be on either side.

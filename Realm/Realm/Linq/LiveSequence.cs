@@ -27,7 +27,7 @@ using System.Linq.Expressions;
 namespace Realms;
 
 /// <summary>
-/// The result of <c>Select(d => d.Property)</c> or <c>DefaultIfEmpty()</c> over a Realm query: a live, read-only list
+/// The result of <c>Select(d => d.Property)</c>, <c>GroupBy(d => d.Property)</c> or <c>DefaultIfEmpty()</c> over a Realm query: a live, read-only list
 /// over the query's results. Count and the indexer read the results as they are now, and <see cref="CollectionChanged"/>
 /// and <see cref="PropertyChanged"/> follow the results' change notifications, so a MAUI CollectionView or Picker bound
 /// to it stays up to date. It is not a Realm collection: operators applied to it run in memory with LINQ to Objects,
@@ -71,9 +71,12 @@ internal sealed class LiveSequence<T> : IQueryable<T>, IReadOnlyList<T>, IList, 
         _defaultValue = defaultValue;
     }
 
-    /// <summary>The values of <paramref name="keyPath"/> (C# property names) for each object of <paramref name="source"/>.</summary>
-    internal static LiveSequence<T> Projection(ILiveSequenceSource source, Func<object, T> project, string keyPath)
-        => new(source, project, KeyPathsCollection.Of(keyPath), defaultIfEmpty: false, default!);
+    /// <summary>
+    /// <paramref name="project"/> applied to each object of <paramref name="source"/>; a value changes when one of
+    /// <paramref name="keyPaths"/> (C# property names) changes.
+    /// </summary>
+    internal static LiveSequence<T> Projection(ILiveSequenceSource source, Func<object, T> project, KeyPathsCollection keyPaths)
+        => new(source, project, keyPaths, defaultIfEmpty: false, default!);
 
     /// <summary>The objects of <paramref name="source"/>, or <paramref name="defaultValue"/> alone when there are none.</summary>
     internal static LiveSequence<T> DefaultIfEmpty(ILiveSequenceSource source, T defaultValue)
@@ -251,7 +254,7 @@ internal sealed class LiveSequence<T> : IQueryable<T>, IReadOnlyList<T>, IList, 
         }
     }
 
-    private static NotSupportedException ReadOnly() => new("The result of Select or DefaultIfEmpty over a Realm query is read-only.");
+    private static NotSupportedException ReadOnly() => new("The result of Select, GroupBy or DefaultIfEmpty over a Realm query is read-only.");
 }
 
 /// <summary>The query results a <see cref="LiveSequence{T}"/> reads, without their object type.</summary>

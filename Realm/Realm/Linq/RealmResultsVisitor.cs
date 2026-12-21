@@ -54,7 +54,7 @@ internal class RealmResultsVisitor : ExpressionVisitor
     private readonly List<string> _stringFilters = new();
     private readonly List<QueryArgument> _stringArguments = new();
 
-    // DISTINCT(...), LIMIT(n), SORT(...), filter and reverse steps, in call order. Core applies them one after the other,
+    // DISTINCT(...), LIMIT(n), SORT(...), filter, reverse and skip steps, in call order. Core applies them one after the other,
     // after the filter and the first ordering. Once Take, DistinctBy or Reverse has added a step, an ordering becomes a
     // SORT step and a Where becomes a filter step (core's query filters before every step, so it cannot hold that filter).
     private readonly List<TailStep> _descriptorTail = new();
@@ -155,7 +155,7 @@ internal class RealmResultsVisitor : ExpressionVisitor
 
     private void VisitPredicate(LambdaExpression lambda)
     {
-        // After a Take or DistinctBy the filter must run after them, as a step of its own. After sorts and reverses only,
+        // After a Take, Skip or DistinctBy the filter must run after them, as a step of its own. After sorts and reverses only,
         // it goes to the query like any other, where core can use indexes.
         if (_tailSelectsRows)
         {
@@ -225,7 +225,7 @@ internal class RealmResultsVisitor : ExpressionVisitor
 
         if (!isReplacing && _tailSortIndex < 0)
         {
-            throw new NotSupportedException("ThenBy cannot follow Take, DistinctBy or Reverse directly. Start the new ordering with OrderBy.");
+            throw new NotSupportedException("ThenBy cannot follow Take, Skip, DistinctBy or Reverse directly. Start the new ordering with OrderBy.");
         }
 
         if (isReplacing)
@@ -261,8 +261,11 @@ internal class RealmResultsVisitor : ExpressionVisitor
         _tailSelectsRows |= step.SelectsRows;
     }
 
-    // A SORT, DISTINCT or LIMIT step in the query language; a filter predicate in the query language (with
-    // FilterArguments); or a reverse step.
+    // A SORT or LIMIT step in the query language; a filter predicate in the query language (with FilterArguments); a
+    // reverse step; a skip step (SkipCount); or a DISTINCT step (IsDistinct). The query language has no skip, so it is
+    // added through results_append_skip like a reverse. A DISTINCT is added through results_append_distinct, which keeps
+    // rows with a null link on the way to a key as rows with a null key, as LINQ does (a DISTINCT in a query string
+    // removes them).
     private sealed class TailStep
     {
         public static readonly TailStep Reverse = new(string.Empty, isReverse: true);
@@ -270,9 +273,11 @@ internal class RealmResultsVisitor : ExpressionVisitor
         public readonly string Text;
         public readonly QueryArgument[]? FilterArguments;
         public readonly bool IsReverse;
+        public readonly int SkipCount = -1;
+        public readonly bool IsDistinct;
 
-        // LIMIT and DISTINCT decide which rows a later filter sees. Sorts, reverses and filters only reorder or remove
-        // rows, so a filter after them gives the same rows as one before them.
+        // LIMIT, DISTINCT and SKIP decide which rows a later filter sees. Sorts, reverses and filters only reorder or
+        // remove rows, so a filter after them gives the same rows as one before them.
         public readonly bool SelectsRows;
 
         public TailStep(string text, QueryArgument[]? filterArguments = null, bool isReverse = false, bool selectsRows = false)
@@ -283,8 +288,29 @@ internal class RealmResultsVisitor : ExpressionVisitor
             SelectsRows = selectsRows;
         }
 
+        private TailStep(int skipCount)
+        {
+            Text = string.Empty;
+            SkipCount = skipCount;
+            SelectsRows = true;
+        }
+
+        public static TailStep Skip(int count) => new(count);
+
+        public static TailStep Distinct(string keys)
+            => new($"DISTINCT({keys})", isDistinct: true);
+
+        private TailStep(string text, bool isDistinct)
+        {
+            Text = text;
+            IsDistinct = isDistinct;
+            SelectsRows = true;
+        }
+
+        public bool IsSkip => SkipCount >= 0;
+
         // Applied through the string query language, together with the steps around it.
-        public bool IsDescriptor => FilterArguments == null && !IsReverse;
+        public bool IsDescriptor => FilterArguments == null && !IsReverse && !IsSkip && !IsDistinct;
     }
 
     private sealed class SortClause
@@ -410,6 +436,24 @@ internal class RealmResultsVisitor : ExpressionVisitor
 
         names.Reverse();
         return names;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="member"/> is a persisted property, or a path through links, of the query parameter; if
+    /// so, the property names from the queried object down to the value.
+    /// </summary>
+    internal bool TryGetPersistedPath(MemberExpression member, [NotNullWhen(true)] out IReadOnlyList<string>? names)
+    {
+        try
+        {
+            names = GetPersistedPath(member);
+            return true;
+        }
+        catch (NotSupportedException)
+        {
+            names = null;
+            return false;
+        }
     }
 
     internal static bool IsIdentitySelector(LambdaExpression lambda) => lambda.Parameters.Count == 1 && lambda.Body == lambda.Parameters[0];
@@ -578,6 +622,24 @@ internal class RealmResultsVisitor : ExpressionVisitor
             return node;
         }
 
+        // Skip(n) drops the first n rows of whatever the earlier steps produce. Skip(0) and negative counts keep every
+        // row, as in LINQ to Objects.
+        if (node.Method.Name == nameof(Queryable.Skip) && node.Arguments.Count == 2 && node.Arguments[1].Type == typeof(int))
+        {
+            Visit(node.Arguments[0]);
+            if (!TryExtractConstantValue(node.Arguments[1], out var skipArgument) || skipArgument is not int skipCount)
+            {
+                throw new NotSupportedException($"The method '{node.Method}' has to be invoked with an integer constant or closure variable");
+            }
+
+            if (skipCount > 0)
+            {
+                AddTailStep(TailStep.Skip(skipCount));
+            }
+
+            return node;
+        }
+
         // Core keeps the first row of each key, in the incoming order, as LINQ's DistinctBy does.
         if (node.Method.Name == nameof(Queryable.DistinctBy) && node.Arguments.Count == 2)
         {
@@ -591,7 +653,7 @@ internal class RealmResultsVisitor : ExpressionVisitor
             var keys = keyBody is NewExpression newKey
                 ? newKey.Arguments.Select(a => GetDistinctKey(a)).ToArray()
                 : new[] { GetDistinctKey(keyBody) };
-            AddTailStep(new TailStep($"DISTINCT({string.Join(", ", keys)})", selectsRows: true));
+            AddTailStep(TailStep.Distinct(string.Join(", ", keys)));
             return node;
         }
 
@@ -1580,7 +1642,7 @@ internal class RealmResultsVisitor : ExpressionVisitor
         return index;
     }
 
-    // Each filter step, then the descriptor steps that follow it, as further results built on the previous ones.
+    // Each filter, reverse, skip or distinct step, then the descriptor steps that follow it, as further results built on the previous ones.
     private ResultsHandle ApplyTailFrom(ResultsHandle results, int index)
     {
         while (index < _descriptorTail.Count)
@@ -1589,7 +1651,10 @@ internal class RealmResultsVisitor : ExpressionVisitor
             var previous = results;
             try
             {
-                results = step.IsReverse ? previous.AppendReverse() : previous.AppendFilter(step.Text, step.FilterArguments!);
+                results = step.IsReverse ? previous.AppendReverse()
+                    : step.IsSkip ? previous.AppendSkip(step.SkipCount)
+                    : step.IsDistinct ? previous.AppendDistinct("TRUEPREDICATE " + step.Text)
+                    : previous.AppendFilter(step.Text, step.FilterArguments!);
             }
             finally
             {
@@ -1652,7 +1717,7 @@ internal class RealmResultsVisitor : ExpressionVisitor
         var query = BuildStringQuery(out var nextStep);
         if (_stringFilters.Count == 0 && nextStep == 0)
         {
-            // Only reverse or filter steps (OrderBy(...).Reverse()): no query string to parse.
+            // Only reverse, skip, distinct or filter steps (OrderBy(...).Reverse()): no query string to parse.
             return ApplyTailFrom(results, 0);
         }
 
