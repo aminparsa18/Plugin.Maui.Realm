@@ -169,6 +169,59 @@ public class FilterAfterStepsTests : RealmInstanceTest
     }
 
     [Fact]
+    public void Where_AfterFilterWithRowSelectingSteps_FiltersTheSelectedRows()
+    {
+        // Each case gives a different answer if the Where runs before the steps of the Filter results.
+        AssertSame(
+            Sorted().Take(5).Where(d => d.Age > 1).Where(d => d.Age != 5).ToArray(),
+            SortedDogs.Take(5).Filter("Age > 1").Where(d => d.Age != 5));
+        AssertSame(
+            Sorted().Take(3).Where(d => d.Age > 1).ToArray(),
+            SortedDogs.Filter("TRUEPREDICATE LIMIT(3)").Where(d => d.Age > 1));
+        AssertSame(
+            Sorted().Skip(4).Where(d => d.Age > 1).Where(d => d.Age != 1).ToArray(),
+            SortedDogs.Skip(4).Filter("Age > 1").Where(d => d.Age != 1));
+        AssertSame(
+            Data.OrderBy(d => d.Name, StringComparer.Ordinal).DistinctBy(d => d.Age).Where(d => d.Name == "Rex" || d.Name == "Zed").ToArray(),
+            _realm.All<Dog>().Filter("TRUEPREDICATE SORT(Name ASC) DISTINCT(Age)").Where(d => d.Name == "Rex" || d.Name == "Zed"));
+    }
+
+    [Fact]
+    public void Linq_AfterFilterWithRowSelectingSteps()
+    {
+        var firstThree = SortedDogs.Filter("TRUEPREDICATE LIMIT(3)");
+        var expected = Sorted().Take(3).ToArray();
+
+        Assert.Equal(expected.Count(d => d.Age > 1), firstThree.Count(d => d.Age > 1));
+        Assert.Equal(expected.First(d => d.Age > 1).Name, firstThree.First(d => d.Age > 1).Name);
+        Assert.Null(firstThree.FirstOrDefault(d => d.Age > 3));
+        Assert.False(firstThree.Any(d => d.Age > 3));
+
+        // A new ordering and Take apply to the three rows.
+        AssertSame(
+            Sorted().Take(4).OrderBy(d => d.Name, StringComparer.Ordinal).Take(2).ToArray(),
+            SortedDogs.Filter("TRUEPREDICATE LIMIT(4)").OrderBy(d => d.Name).Take(2));
+        AssertSame(
+            Sorted().Take(4).Where(d => d.Age > 1).Reverse().ToArray(),
+            SortedDogs.Take(4).Filter("Age > 1").Reverse());
+
+        // Live: Ace sorts first and pushes Zed out of the first three rows.
+        var dogs = firstThree.Where(d => d.Age > 1);
+        Assert.Equal(new[] { "Zed" }, Names(dogs));
+        _realm.Write(() => _realm.Add(new Dog { Name = "Ace", Age = 0 }));
+        Assert.Empty(Names(dogs));
+    }
+
+    [Fact]
+    public void Where_AfterFilterWithoutRowSelectingSteps_GoesToTheQuery()
+    {
+        var dogs = SortedDogs.Filter("Age > 1").Where(d => d.Age < 9);
+        AssertSame(Sorted().Where(d => d.Age > 1 && d.Age < 9).ToArray(), dogs);
+        Assert.Contains("Age > 1", dogs.ToString());
+        Assert.Contains("Age < 9", dogs.ToString());
+    }
+
+    [Fact]
     public void Filter_AfterTake_Aggregates()
     {
         var dogs = SortedDogs.Take(5).Filter("Age > 1");

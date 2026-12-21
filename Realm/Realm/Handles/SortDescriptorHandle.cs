@@ -36,6 +36,9 @@ internal class SortDescriptorHandle : RealmHandle
             [MarshalAs(UnmanagedType.U1)] bool ascending, [MarshalAs(UnmanagedType.U1)] bool replacing,
             out NativeException ex);
 
+        [DllImport(InteropConfig.DLL_NAME, EntryPoint = "sort_descriptor_selects_rows", CallingConvention = CallingConvention.Cdecl)]
+        [return: MarshalAs(UnmanagedType.U1)]
+        public static extern bool selects_rows(SortDescriptorHandle descriptor, out NativeException ex);
     }
 
     public SortDescriptorHandle(SharedRealmHandle root, IntPtr handle) : base(root, handle)
@@ -48,6 +51,19 @@ internal class SortDescriptorHandle : RealmHandle
 
         NativeMethods.add_clause(this, tableKey.Value, Root!, propertyIndexChain, (IntPtr)propertyIndexChain.Length, ascending, replacing, out var nativeException);
         nativeException.ThrowIfNecessary();
+    }
+
+    /// <summary>
+    /// Whether the steps include a LIMIT, SKIP or DISTINCT. A condition added to the query would run before them, so
+    /// LINQ over results with such steps must add its filters as filter steps.
+    /// </summary>
+    public bool SelectsRows()
+    {
+        EnsureIsOpen();
+
+        var result = NativeMethods.selects_rows(this, out var nativeException);
+        nativeException.ThrowIfNecessary();
+        return result;
     }
 
     public override void Unbind() => NativeMethods.destroy(handle);

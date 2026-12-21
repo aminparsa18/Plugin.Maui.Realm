@@ -63,7 +63,8 @@ internal class RealmResultsVisitor : ExpressionVisitor
     // sort.
     private int _tailSortIndex = -1;
 
-    // Whether a LIMIT or DISTINCT step has been added: a later filter must then be a step of its own (see TailStep).
+    // Whether a LIMIT, SKIP or DISTINCT step has been added, or the source results already have one: a later filter must
+    // then be a step of its own (see TailStep).
     private bool _tailSelectsRows;
 
     // The clauses of that SORT step, so that ThenBy can extend it.
@@ -1579,6 +1580,10 @@ internal class RealmResultsVisitor : ExpressionVisitor
 
             _coreQueryHandle = results.GetQuery();
             _sortDescriptor = results.GetSortDescriptor();
+
+            // Results from Filter("... LIMIT(3)") or from Take(3).Filter("...") already select rows: a Where over them
+            // must run after those steps, as a filter step, like a Where after Take.
+            _tailSelectsRows = results.MayHaveSteps && _sortDescriptor.SelectsRows();
         }
         else if (node.Value is bool value && node.Type == typeof(bool))
         {

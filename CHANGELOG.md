@@ -35,6 +35,9 @@ All notable changes to Plugin.Maui.Realm are documented in this file. The format
   before those steps instead of the rows they leave. The condition is now a filter step after them, and the string's
   own `SORT`, `DISTINCT` and `LIMIT` come after it. Without such steps it is still part of the query, where indexes
   apply. A query string with no condition (`"TRUEPREDICATE SORT(Name ASC)"`) no longer adds a per-row condition.
+- LINQ over the results of a `Filter` that selects rows (`Filter("TRUEPREDICATE LIMIT(3)").Where(d => d.Age > 1)`, or
+  `Take(3).Filter("...").Count(d => ...)`) filtered before the string's or the earlier `LIMIT`, `SKIP` or `DISTINCT`.
+  The `Where` is now a filter step after them, as after `Take`. New wrapper export, `sort_descriptor_selects_rows`.
 - LINQ `DistinctBy` over a path through links (`DistinctBy(o => o.Owner.Name)`) dropped every row with a null link on
   the path; LINQ keeps one of them under a `null` key. Core's DISTINCT has a mode that keeps them, used by LINQ through a
   new wrapper export, `results_append_distinct`. A `DISTINCT(...)` in a query string still removes them, as Realm

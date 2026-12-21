@@ -30,6 +30,9 @@ internal class RealmResults<T> : RealmCollectionBase<T>, IOrderedQueryable<T>, I
 {
     private readonly ResultsHandle? _handle;
 
+    // Set for realm.All<T>(): all rows of the table, with no sort, limit, skip or distinct steps.
+    private readonly bool _isWholeTable;
+
     // The indexer (this[int], IList.this[int], which a MAUI CollectionView uses) fills the read cache while it
     // materializes a row, like the enumerator (see GetValueForEnumerator), when the rows it returned last are being read.
     // A CollectionView looks some rows up twice in a row: on iOS (Items2 handler), and on Android with a
@@ -72,11 +75,14 @@ internal class RealmResults<T> : RealmCollectionBase<T>, IOrderedQueryable<T>, I
     internal RealmResults(Realm realm, Metadata metadata)
         : this(realm, realm.SharedRealmHandle.CreateResults(metadata.TableKey), metadata)
     {
+        _isWholeTable = true;
     }
 
     public QueryHandle GetQuery() => ResultsHandle.GetQuery();
 
     public SortDescriptorHandle GetSortDescriptor() => ResultsHandle.GetSortDescriptor();
+
+    public bool MayHaveSteps => !_isWholeTable;
 
     internal override RealmCollectionBase<T> CreateCollection(Realm realm, CollectionHandleBase handle) => new RealmResults<T>(realm, (ResultsHandle)handle, Metadata);
 
@@ -189,4 +195,10 @@ internal interface IQueryableCollection
     /// </summary>
     /// <returns>The sort descriptor handle.</returns>
     SortDescriptorHandle GetSortDescriptor();
+
+    /// <summary>
+    /// Gets a value indicating whether the results may carry sort, limit, skip or distinct steps (they come from
+    /// Filter, a list, a freeze...). False only for all rows of a table, which saves asking native code.
+    /// </summary>
+    bool MayHaveSteps { get; }
 }

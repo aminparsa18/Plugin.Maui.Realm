@@ -20,6 +20,7 @@
 #include "marshalling.hpp"
 #include "realm_export_decls.hpp"
 #include "shared_realm_cs.hpp"
+#include "filter.hpp"
 
 #include <realm.hpp>
 #include <realm/object-store/shared_realm.hpp>
@@ -33,6 +34,15 @@ extern "C" {
 REALM_EXPORT void sort_descriptor_destroy(DescriptorOrdering* descriptor)
 {
     delete descriptor;
+}
+
+// Whether the steps include a LIMIT, SKIP or DISTINCT (see selects_rows). LINQ over results that carry such steps
+// (Take(3).Filter("...") as the source of a Where) must add its filters as filter steps.
+REALM_EXPORT bool sort_descriptor_selects_rows(const DescriptorOrdering& descriptor, NativeException::Marshallable& ex)
+{
+    return handle_errors(ex, [&]() {
+        return selects_rows(descriptor);
+    });
 }
 
 REALM_EXPORT void sort_descriptor_add_clause(DescriptorOrdering& descriptor, TableKey table_key, SharedRealm& realm, size_t* property_chain, size_t properties_count, bool ascending, bool replacing, NativeException::Marshallable& ex)
