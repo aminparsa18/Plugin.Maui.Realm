@@ -45,7 +45,7 @@ jobs:
       run: echo "::add-matcher::.github/problem-matchers/csc.json"
     - uses: actions/setup-dotnet@5d1464d5da459f3d7085106d52e499f4dc5d0f59
       with:
-        dotnet-version: 10.0.x
+        dotnet-version: 10.0.1xx
     - name: Set version suffix
       id: set-version-suffix
       shell: pwsh
@@ -110,7 +110,7 @@ jobs:
       run: echo "::add-matcher::.github/problem-matchers/csc.json"
     - uses: actions/setup-dotnet@5d1464d5da459f3d7085106d52e499f4dc5d0f59
       with:
-        dotnet-version: 10.0.x
+        dotnet-version: 10.0.1xx
     - name: Publish Tests/SourceGenerators/Realm.SourceGenerator.Tests
       run: dotnet publish Tests/SourceGenerators/Realm.SourceGenerator.Tests -c Release
     - name: Run the tests
@@ -152,7 +152,7 @@ jobs:
         path: ${{ github.workspace }}/Realm/packages/
     - uses: actions/setup-dotnet@5d1464d5da459f3d7085106d52e499f4dc5d0f59
       with:
-        dotnet-version: 10.0.x
+        dotnet-version: 10.0.1xx
     - name: Setup Maui workload
       run: dotnet workload install maui
     - name: Build Tests/Tests.Maui
@@ -181,7 +181,7 @@ jobs:
     # load (incompatible architecture), so use a version with the architecture input and ask for arm64.
     - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
       with:
-        dotnet-version: 10.0.x
+        dotnet-version: 10.0.1xx
         architecture: arm64
     - name: Setup Maui workload
       run: dotnet workload install maui
