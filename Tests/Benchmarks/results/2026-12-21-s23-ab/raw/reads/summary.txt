@@ -1,0 +1,19 @@
+method                                             rows     A ms     B ms  raw B/A  norm B/A  n
+Microsoft.Data.Sqlite: SELECT + read all columns   1000    6.195    6.185    0.998  3/3
+Microsoft.Data.Sqlite: SELECT + read all columns  10000   62.139   61.357    0.987  3/3
+Microsoft.Data.Sqlite: SELECT + read all rows      1000    6.138    6.154    1.003  3/3
+Microsoft.Data.Sqlite: SELECT + read all rows     10000   61.688   61.382    0.995  3/3
+Microsoft.Data.Sqlite: SELECT ... WHERE Id         1000    0.015    0.015    0.967  3/3
+Microsoft.Data.Sqlite: SELECT ... WHERE Id        10000    0.015    0.015    0.966  3/3
+Plugin.Maui.Realm: All().ToList()                  1000    3.479    1.193    0.343     0.344  3/3
+Plugin.Maui.Realm: All().ToList()                 10000   27.422   11.345    0.414     0.409  3/3
+Plugin.Maui.Realm: All().ToList() + read all col   1000    6.022    4.355    0.723     0.729  3/3
+Plugin.Maui.Realm: All().ToList() + read all col  10000   55.351   43.949    0.794     0.799  3/3
+Plugin.Maui.Realm: Find                            1000    0.007    0.005    0.679     0.691  3/3
+Plugin.Maui.Realm: Find                           10000    0.007    0.005    0.684     0.685  3/3
+sqlite-net-pcl: Find                               1000    0.064    0.063    0.991  3/3
+sqlite-net-pcl: Find                              10000    0.064    0.063    0.990  3/3
+sqlite-net-pcl: Table.ToList()                     1000    5.930    5.862    0.989  3/3
+sqlite-net-pcl: Table.ToList()                    10000   57.827   58.094    1.005  3/3
+sqlite-net-pcl: Table.ToList() + read all column   1000    5.946    5.874    0.988  3/3
+sqlite-net-pcl: Table.ToList() + read all column  10000   58.922   58.362    0.990  3/3
