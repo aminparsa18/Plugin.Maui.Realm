@@ -292,19 +292,24 @@ public static class TestRunner
     private sealed class InMemoryAssemblyCommandLine : CommandLine
     {
         private readonly string _assemblyPath;
+        private readonly string _location;
 
         public InMemoryAssemblyCommandLine(ConsoleHelper consoleHelper, Assembly assembly, string[] args, IReadOnlyList<IRunnerReporter> runnerReporters)
             : base(consoleHelper, assembly, args, runnerReporters)
         {
             // Only used as the assembly's name in reports and to look for an (absent) xunit.runner.json next to it.
-            _assemblyPath = string.IsNullOrEmpty(assembly.Location)
-                ? Path.Combine(AppContext.BaseDirectory, InMemoryTestFramework.GetLogicalAssemblyPath(assembly))
-                : assembly.Location;
+            // Some app bundles report the bare assembly name (no file) as Location, so check for a real file.
+            _location = assembly.Location;
+            _assemblyPath = File.Exists(_location)
+                ? _location
+                : Path.Combine(AppContext.BaseDirectory, InMemoryTestFramework.GetLogicalAssemblyPath(assembly));
         }
 
-        protected override bool FileExists(string? path) => string.IsNullOrEmpty(path) || base.FileExists(path);
+        private bool IsInMemory(string? path) => string.IsNullOrEmpty(path) || path == _location || path == _assemblyPath;
 
-        protected override string? GetFullPath(string? fileName) => fileName == string.Empty ? _assemblyPath : base.GetFullPath(fileName);
+        protected override bool FileExists(string? path) => (IsInMemory(path) && !File.Exists(_location)) || base.FileExists(path);
+
+        protected override string? GetFullPath(string? fileName) => IsInMemory(fileName) && !File.Exists(_location) ? _assemblyPath : base.GetFullPath(fileName);
     }
 }
 
