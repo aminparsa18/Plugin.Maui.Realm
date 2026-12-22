@@ -15,6 +15,10 @@ set(SOURCES
     guid_representation_migration.cpp
 )
 
+if(ANDROID)
+    list(APPEND SOURCES android_size_stubs.cpp)
+endif()
+
 set(HEADERS
     debug.hpp
     error_handling.hpp

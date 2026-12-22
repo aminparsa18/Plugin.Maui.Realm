@@ -37,6 +37,7 @@ The library is as small as practical because the project targets MAUI apps, wher
 | Later fork exports (LINQ steps, value reads), same flags | 3,980,048 bytes | 208 |
 | + `--pack-dyn-relocs=android` | 3,585,568 bytes | 208 |
 | + ThinLTO (`-flto=thin`, still `-Oz`) | 3,153,360 bytes | 206 |
+| + no C++ demangler (`src/android_size_stubs.cpp`) | 3,019,632 bytes | 206 |
 
 Where the savings come from:
 
@@ -44,8 +45,18 @@ Where the savings come from:
 - **Mbed TLS instead of OpenSSL** (core patch). Core only needs AES-256-CBC for encrypted files. SHA-1, SHA-256 and HMAC use the bundled implementations in `realm-core/src/external/sha-1` and `sha-2`, as they already do on Windows. OpenSSL 3 could not be pruned further because its provider tables reference every algorithm it was built with (SM2/SM3, DES, SEED, Blake2, EC curves).
 - **Packed relocations** (`wrappers/CMakeLists.txt`). The library has about 19,100 relative relocations, 24 bytes each as plain `RELA`. Android's APS2 format packs them: `.rela.dyn` went from 458,928 to 64,439 bytes. Deflated, as in an APK that compresses native libraries, the gain is smaller (1,409,515 to 1,365,575 bytes), but .NET for Android stores them uncompressed by default and the device keeps the whole file. The loader reads APS2 from API 23 (Android 6.0), which is the library's Android minimum; `build/Plugin.Maui.Realm.targets` warns with `PMREALM002` when an app's `SupportedOSPlatformVersion` is lower. RELR (API 28) would be smaller still.
 - **ThinLTO** (`wrappers/CMakeLists.txt`, Release only). Whole-program optimization across core and the wrapper, still at `-Oz`: `.text` went from 2,235,644 to 1,882,656 bytes and `.gcc_except_table` from 153,456 to 104,668. Deflated, the library is about the same size (1,365,575 to 1,370,114 bytes), so the gain is on the device and in APKs that store native libraries uncompressed. LTO used to make the library larger only because it was paired with `-O2`. The two exports that disappeared are libc++ `stringstream` destructors, not `REALM_EXPORT` functions.
+- **No C++ demangler** (`src/android_size_stubs.cpp`). libc++abi's `__cxa_demangle` is about 111 KB of code, used only for diagnostics: the default terminate handler logs the type of an uncaught exception, and core's `util::demangle` names the type in "Caught std::exception of type X" errors. The wrapper defines `__cxa_demangle` as "not a mangled name", so the archive member is never linked and both print the mangled name (`St12out_of_range`). With its unwind tables that saves 133,728 bytes (43 KB deflated).
 
 Only the `arm64-v8a` library has been run on a device. `x86_64` packs the same way: 4,231,240 to 3,843,848 bytes; it has not been rebuilt with ThinLTO locally.
+
+Looked at and left alone (arm64, at 3,019,632 bytes; don't retry without a new idea):
+
+| Candidate | Size | Why it stays |
+|---|---|---|
+| Unwind tables (`.eh_frame`, `.eh_frame_hdr`, `.gcc_except_table`) | 742,580 bytes | Core uses C++ exceptions. `-fno-unwind-tables -fno-asynchronous-unwind-tables` changed nothing (3,020,024 bytes): AArch64 clang emits the tables anyway, and ThinLTO's codegen does too. |
+| Intel decimal library (`IntelRDFPMathLib20U2`) | about 169 KB | Backs real features: `add` and `div` for `Sum`/`Average`, comparisons in queries, `to_bid64`/`to_bid32` for compact decimal columns, string conversion for query literals. No large unused block; trimming would be a core patch to decimal semantics for perhaps 20 to 30 KB. |
+| libc++ locale and iostream facets (`money_get`, `time_get`, ...) | about 136 KB | `std::locale::__imp` installs every facet once any stream is used, and core uses `std::ostringstream` throughout. Removing them means removing streams from core. |
+| S2 geometry | about 43 KB | Geospatial queries (`GeoWithin` with box, circle and polygon) are public API. |
 
 ### Encryption (Mbed TLS)
 
