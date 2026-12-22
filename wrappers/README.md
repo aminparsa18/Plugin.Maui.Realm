@@ -34,13 +34,18 @@ The library is as small as practical because the project targets MAUI apps, wher
 | Upstream-style build (OpenSSL, default linking) | 10,374,848 bytes | 8,916 |
 | + `--exclude-libs,ALL`, `--icf=all` | 7,932,752 bytes | 194 |
 | + Mbed TLS instead of OpenSSL | 3,889,632 bytes | 194 |
+| Later fork exports (LINQ steps, value reads), same flags | 3,980,048 bytes | 208 |
+| + `--pack-dyn-relocs=android` | 3,585,568 bytes | 208 |
+| + ThinLTO (`-flto=thin`, still `-Oz`) | 3,153,360 bytes | 206 |
 
 Where the savings come from:
 
 - **Linker flags** (`wrappers/CMakeLists.txt`). The prebuilt OpenSSL is built with default symbol visibility, so linking it exported about 8,700 extra symbols. Exported symbols are roots for `--gc-sections`, so none of the unused OpenSSL code could be dropped. `--exclude-libs,ALL` keeps only the wrapper's own `REALM_EXPORT` functions exported, and `--icf=all` folds identical functions.
 - **Mbed TLS instead of OpenSSL** (core patch). Core only needs AES-256-CBC for encrypted files. SHA-1, SHA-256 and HMAC use the bundled implementations in `realm-core/src/external/sha-1` and `sha-2`, as they already do on Windows. OpenSSL 3 could not be pruned further because its provider tables reference every algorithm it was built with (SM2/SM3, DES, SEED, Blake2, EC curves).
+- **Packed relocations** (`wrappers/CMakeLists.txt`). The library has about 19,100 relative relocations, 24 bytes each as plain `RELA`. Android's APS2 format packs them: `.rela.dyn` went from 458,928 to 64,439 bytes. Deflated, as in an APK that compresses native libraries, the gain is smaller (1,409,515 to 1,365,575 bytes), but .NET for Android stores them uncompressed by default and the device keeps the whole file. The loader reads APS2 from API 23 (Android 6.0), which is the library's Android minimum; `build/Plugin.Maui.Realm.targets` warns with `PMREALM002` when an app's `SupportedOSPlatformVersion` is lower. RELR (API 28) would be smaller still.
+- **ThinLTO** (`wrappers/CMakeLists.txt`, Release only). Whole-program optimization across core and the wrapper, still at `-Oz`: `.text` went from 2,235,644 to 1,882,656 bytes and `.gcc_except_table` from 153,456 to 104,668. Deflated, the library is about the same size (1,365,575 to 1,370,114 bytes), so the gain is on the device and in APKs that store native libraries uncompressed. LTO used to make the library larger only because it was paired with `-O2`. The two exports that disappeared are libc++ `stringstream` destructors, not `REALM_EXPORT` functions.
 
-Only the `arm64-v8a` library has been measured and run on a device. `x86_64` has not been rebuilt with these changes.
+Only the `arm64-v8a` library has been run on a device. `x86_64` packs the same way: 4,231,240 to 3,843,848 bytes; it has not been rebuilt with ThinLTO locally.
 
 ### Encryption (Mbed TLS)
 

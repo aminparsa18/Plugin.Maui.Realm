@@ -28,4 +28,11 @@
   <Target Name="_PluginMauiRealmWarnWindows" BeforeTargets="CoreCompile" Condition="$(TargetFramework.Contains('-windows'))">
     <Warning Code="PMREALM001" Text="Plugin.Maui.Realm does not support Windows: the package has no native library for it. The app builds, but the first call into Realm will throw. Supported targets: Android (arm64, x64) and iOS." />
   </Target>
+
+  <!-- The Android library packs its relocations in a format the loader reads from API 23 (Android 6.0) onward, so on
+       Android 5.x it fails to load. .NET for Android still allows SupportedOSPlatformVersion 21, so say so at build time. -->
+  <Target Name="_PluginMauiRealmWarnAndroidMinimum" BeforeTargets="CoreCompile"
+          Condition="$(TargetFramework.Contains('-android')) And '$(SupportedOSPlatformVersion)' != '' And $([MSBuild]::VersionLessThan('$(SupportedOSPlatformVersion)', '23.0'))">
+    <Warning Code="PMREALM002" Text="Plugin.Maui.Realm needs Android 6.0 (API 23) or later, but this app's SupportedOSPlatformVersion is $(SupportedOSPlatformVersion). On older devices the native library fails to load. Set SupportedOSPlatformVersion to 23.0 or higher for the Android target." />
+  </Target>
 </Project>

@@ -53,7 +53,7 @@ The library targets `net10.0` and requires C# 13 or later.
 
 |Platform|Status|
 | --- | --- |
-|Android|`arm64-v8a`, `x86_64`|
+|Android|Android 6.0 (API 23) or later; `arm64-v8a`, `x86_64`. An app whose `SupportedOSPlatformVersion` is below 23 gets warning `PMREALM002`.|
 |iOS|`arm64` device and simulator|
 |Windows|Not supported: no native build. A Windows build of an app that references the package reports warning `PMREALM001`.|
 |Mac Catalyst|Not supported|
@@ -82,7 +82,7 @@ See [Platform and Framework Compatibility](https://aminparsa18.github.io/Plugin.
 | **Async API** | `GetInstanceAsync`, `WriteAsync`, `RefreshAsync` | `SQLiteAsyncConnection` |
 | **Trimming / NativeAOT** | `IsTrimmable` and `IsAotCompatible`, no IL warnings; verified on Android only | Reflection-based mapping; check your own trim settings |
 | **File format** | Realm's own format, readable with Realm tools only | SQLite: readable by any SQLite tool on any platform |
-| **Native library, Android arm64** | `librealm-wrappers.so`: 3.9 MB on disk, 1.4 MB compressed in the APK | `libe_sqlite3.so`: 1.8 MB on disk, 0.9 MB compressed in the APK |
+| **Native library, Android arm64** | `librealm-wrappers.so`: 3.2 MB on disk, 1.4 MB compressed in the APK | `libe_sqlite3.so`: 1.8 MB on disk, 0.9 MB compressed in the APK |
 | **Native library, iOS arm64** | `realm-wrappers.framework`: 5.2 MB binary, shipped with the app | None: uses the system SQLite |
 | **Platforms** | Android, iOS. **No Windows or Mac Catalyst** | Android, iOS, Windows, Mac Catalyst and others |
 | **Project state** | First release is 0.1.0, community fork of a library MongoDB deprecated in 2024 | Mature, but the latest stable release is 1.9.172 (March 2024). Newer work ships only as prereleases (1.11.285, July 2026) |

@@ -48,6 +48,10 @@ All notable changes to Plugin.Maui.Realm are documented in this file. The format
   model's properties were numeric (the switch expression took the arms' common type). Each value now keeps its type.
 
 ### Changed
+- Android needs 6.0 (API 23) or later. The native library packs its relocations in Android's compact format, which
+  cuts it from 3.98 to 3.59 MB on arm64; the loader reads that format from API 23. An app whose
+  `SupportedOSPlatformVersion` is below 23 gets build warning `PMREALM002`.
+- The Android native library is built with ThinLTO (still optimized for size), which takes arm64 from 3.59 to 3.15 MB.
 - Operators applied after `Select`, `GroupBy` or `DefaultIfEmpty` over a Realm query run on the library's own in-memory
   provider instead of `AsQueryable()`'s, which found `Enumerable` methods by reflection and was not safe with trimming or
   NativeAOT. The library is back to zero IL warnings. Supported: `Where`, `Select`, `SelectMany`, `OrderBy`/`ThenBy`
