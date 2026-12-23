@@ -6,6 +6,8 @@ All notable changes to Plugin.Maui.Realm are documented in this file. The format
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-23
+
 ### Added
 - LINQ: `Where`, `OrderBy`, `OrderByDescending`, `ThenBy`, `Reverse`, `Take` and `DistinctBy` can follow `Take` or
   `DistinctBy` (for example `OrderByDescending(n => n.Created).Take(5).OrderBy(n => n.Title)` or `.Take(5).Where(n => n.IsPinned)`),
